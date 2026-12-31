@@ -1,0 +1,16 @@
+title: ""
+category: Show and tell
+body:
+  - type: textarea
+    id: showcase
+    attributes:
+      label: What would you like to share?
+      description: Share a workflow, setup, screenshot or project made with Flood Box.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional details and links
+    validations:
+      required: false

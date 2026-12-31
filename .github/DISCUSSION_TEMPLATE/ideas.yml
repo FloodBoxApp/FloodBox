@@ -1,0 +1,21 @@
+title: ""
+category: Ideas
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or opportunity does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and additional context
+    validations:
+      required: false
