@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -23,7 +26,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install Linux desktop build prerequisites
         if: runner.os == 'Linux'
@@ -57,13 +60,20 @@ jobs:
 
       - name: Install Blood
         if: runner.os != 'Windows'
-        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.26
+        shell: bash
+        run: |
+          installer="$RUNNER_TEMP/install-blood.sh"
+          curl --fail --location \
+            https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh \
+            --output "$installer"
+          sh "$installer" --root "$HOME/.blood" --version 0.0.26 --repo anomalyco/blood
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - name: Stage wgpu header inside the Blood UI package
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          ui_source=$(find "$HOME/.cache/blood/v1/pkgs" -name wayland_stubs.c -print -quit)
+          ui_source=$(find "$HOME/.cache/blood/pkgs" -name wayland_stubs.c -print -quit)
           if [ -z "$ui_source" ]; then
             echo 'Could not locate Blood UI package source' >&2
             exit 1
