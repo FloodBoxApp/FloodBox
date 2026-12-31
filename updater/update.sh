@@ -21,7 +21,7 @@ IDENTITY_REGEX=$9
 EXPECTED_TAG=${10}
 
 case "$URL" in
-  "https://github.com/starhollow2008/Flood-box/releases/download/$EXPECTED_TAG/$FILE_NAME") ;;
+  "https://github.com/starhollow2008/FloodBox/releases/download/$EXPECTED_TAG/$FILE_NAME"|"https://github.com/starhollow2008/Flood-box/releases/download/$EXPECTED_TAG/$FILE_NAME"|"https://github.com/FloodBoxApp/FloodBox/releases/download/$EXPECTED_TAG/$FILE_NAME") ;;
   *) echo "Update URL is not a Flood Box release asset." >&2; exit 2 ;;
 esac
 case "$EXPECTED_TAG" in

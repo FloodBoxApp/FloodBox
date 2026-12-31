@@ -43,8 +43,8 @@ struct UpdateSelection {
 
 fn manifest_url(stream: flood_box.release_stream.Stream) -> str {
     match stream {
-        .Stable => "https://github.com/starhollow2008/Flood-box/releases/download/stable-test-latest/update-manifest.json"
-        .Nightly => "https://github.com/starhollow2008/Flood-box/releases/download/nightly-latest/update-manifest.json"
+        .Stable => "https://github.com/FloodBoxApp/FloodBox/releases/download/stable-test-latest/update-manifest.json"
+        .Nightly => "https://github.com/FloodBoxApp/FloodBox/releases/download/nightly-latest/update-manifest.json"
     }
 }
 
@@ -216,11 +216,19 @@ fn valid_asset_filename(file: str, platform: str) -> bool {
 
 fn valid_artifact(artifact: ReleaseArtifact, platform: str, tag: str) -> bool {
     if artifact.platform != platform || !valid_asset_filename(artifact.file, platform) || !valid_digest(artifact.sha256) { return false }
-    let expected_url = "https://github.com/starhollow2008/Flood-box/releases/download/"
-    expected_url.push(tag)
-    expected_url.push("/")
-    expected_url.push(artifact.file)
-    artifact.url == expected_url && artifact.sigstoreBundle == sigstore_url(expected_url)
+    let new_url = "https://github.com/FloodBoxApp/FloodBox/releases/download/"
+    new_url.push(tag)
+    new_url.push("/")
+    new_url.push(artifact.file)
+    let old_url = "https://github.com/starhollow2008/FloodBox/releases/download/"
+    old_url.push(tag)
+    old_url.push("/")
+    old_url.push(artifact.file)
+    let legacy_url = "https://github.com/starhollow2008/Flood-box/releases/download/"
+    legacy_url.push(tag)
+    legacy_url.push("/")
+    legacy_url.push(artifact.file)
+    (artifact.url == new_url || artifact.url == old_url || artifact.url == legacy_url) && artifact.sigstoreBundle == sigstore_url(artifact.url)
 }
 
 pub fn check(stream: flood_box.release_stream.Stream) -> Result needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
@@ -362,7 +370,7 @@ test "updater validates release versions" {
 }
 
 test "updater decodes release manifests and platform artifacts" {
-    let json = r#"{"schemaVersion":1,"product":"Flood Box Nightly","channel":"nightly","version":"0.1.1-a","build":42,"commit":"abc123","tag":"nightly-latest","manifestSigstoreBundle":"https://github.com/starhollow2008/Flood-box/releases/download/nightly-latest/update-manifest.json.sigstore.json","artifacts":[{"platform":"windows-x64","file":"Flood-Box-0.1.1-a-nightly.42-windows-x64.zip","sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","url":"https://github.com/starhollow2008/Flood-box/releases/download/nightly-latest/Flood-Box-0.1.1-a-nightly.42-windows-x64.zip","sigstoreBundle":"https://github.com/starhollow2008/Flood-box/releases/download/nightly-latest/Flood-Box-0.1.1-a-nightly.42-windows-x64.zip.sigstore.json"}]}"#
+    let json = r#"{"schemaVersion":1,"product":"Flood Box Nightly","channel":"nightly","version":"0.1.1-a","build":42,"commit":"abc123","tag":"nightly-latest","manifestSigstoreBundle":"https://github.com/FloodBoxApp/FloodBox/releases/download/nightly-latest/update-manifest.json.sigstore.json","artifacts":[{"platform":"windows-x64","file":"Flood-Box-0.1.1-a-nightly.42-windows-x64.zip","sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","url":"https://github.com/starhollow2008/FloodBox/releases/download/nightly-latest/Flood-Box-0.1.1-a-nightly.42-windows-x64.zip","sigstoreBundle":"https://github.com/starhollow2008/FloodBox/releases/download/nightly-latest/Flood-Box-0.1.1-a-nightly.42-windows-x64.zip.sigstore.json"}]}"#
     let manifest = std.json.decode<ReleaseManifest>(json)?
     assert manifest.channel == "nightly"
     assert manifest.version == "0.1.1-a"
@@ -374,7 +382,7 @@ test "updater decodes release manifests and platform artifacts" {
 }
 
 test "updater rejects a release manifest from the other stream" {
-    let json = r#"{"schemaVersion":1,"product":"Flood Box Nightly","channel":"nightly","version":"0.1.1-a","build":42,"commit":"abc123","tag":"nightly-latest","manifestSigstoreBundle":"https://github.com/starhollow2008/Flood-box/releases/download/nightly-latest/update-manifest.json.sigstore.json","artifacts":[]}"#
+    let json = r#"{"schemaVersion":1,"product":"Flood Box Nightly","channel":"nightly","version":"0.1.1-a","build":42,"commit":"abc123","tag":"nightly-latest","manifestSigstoreBundle":"https://github.com/FloodBoxApp/FloodBox/releases/download/nightly-latest/update-manifest.json.sigstore.json","artifacts":[]}"#
     let manifest = std.json.decode<ReleaseManifest>(json)?
     assert valid_manifest(manifest, .Nightly)
     assert !valid_manifest(manifest, .Stable)
@@ -385,10 +393,18 @@ test "updater rejects asset URL, signature URL and path mismatches" {
         platform: "windows-x64"
         file: "Flood-Box-0.1.1-a-nightly.42-windows-x64.zip"
         sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        url: "https://github.com/starhollow2008/Flood-box/releases/download/nightly-latest/Flood-Box-0.1.1-a-nightly.42-windows-x64.zip"
-        sigstoreBundle: "https://github.com/starhollow2008/Flood-box/releases/download/nightly-latest/Flood-Box-0.1.1-a-nightly.42-windows-x64.zip.sigstore.json"
+        url: "https://github.com/FloodBoxApp/FloodBox/releases/download/nightly-latest/Flood-Box-0.1.1-a-nightly.42-windows-x64.zip"
+        sigstoreBundle: "https://github.com/FloodBoxApp/FloodBox/releases/download/nightly-latest/Flood-Box-0.1.1-a-nightly.42-windows-x64.zip.sigstore.json"
     }
     assert valid_artifact(valid, "windows-x64", "nightly-latest")
+    let legacy_owner = valid.clone()
+    legacy_owner.url = valid.url.replace("FloodBoxApp/FloodBox", "starhollow2008/FloodBox")
+    legacy_owner.sigstoreBundle = sigstore_url(legacy_owner.url)
+    assert valid_artifact(legacy_owner, "windows-x64", "nightly-latest")
+    let legacy_name = valid.clone()
+    legacy_name.url = valid.url.replace("FloodBoxApp/FloodBox", "starhollow2008/Flood-box")
+    legacy_name.sigstoreBundle = sigstore_url(legacy_name.url)
+    assert valid_artifact(legacy_name, "windows-x64", "nightly-latest")
     let bad_host = valid.clone()
     bad_host.url = "https://example.com/update.zip"
     let bad_signature = valid.clone()
