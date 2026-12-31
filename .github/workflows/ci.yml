@@ -73,7 +73,9 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          ui_source=$(find "$HOME/.cache/blood/pkgs" -name wayland_stubs.c -print -quit)
+          # Resolve package sources before staging the header into the UI package.
+          blood check
+          ui_source=$(find "$HOME/.cache/blood/v1/pkgs" -name wayland_stubs.c -print -quit)
           if [ -z "$ui_source" ]; then
             echo 'Could not locate Blood UI package source' >&2
             exit 1
