@@ -91,12 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-2025
-            platform: windows-x64
-          - os: macos-15
-            platform: macos-arm64
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.windows_only || matrix.platform == 'windows-x64' }}
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.stable_test && inputs.windows_only && '[{"os":"windows-2025","platform":"windows-x64"}]' || '[{"os":"windows-2025","platform":"windows-x64"},{"os":"macos-15","platform":"macos-arm64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
