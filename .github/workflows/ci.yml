@@ -62,7 +62,8 @@ jobs:
           exec clang-19 -DUI_LINUX_HAS_WGPU=1 -I/usr/local/include -L/usr/local/lib -Wl,-rpath,/usr/local/lib "${args[@]}"
           EOF
           chmod +x "$RUNNER_TEMP/wgpu-clang"
-          echo "BLOOD_CC=$RUNNER_TEMP/wgpu-clang" >> "$GITHUB_ENV"
+          sudo install -m 0755 "$RUNNER_TEMP/wgpu-clang" /usr/local/bin/wgpu-clang
+          echo "BLOOD_CC=/usr/local/bin/wgpu-clang" >> "$GITHUB_ENV"
 
       - name: Install Blood
         if: runner.os != 'Windows'
