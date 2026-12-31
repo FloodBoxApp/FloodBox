@@ -1,6 +1,6 @@
 <div align="center">
   <img src="assets/branding/nightly/icon/flood-box-nightly-512.png" width="128" height="128" alt="Flood Box Nightly application icon">
-  <h1>Flood Box</h1>
+  <h1>Flood Box Nightly</h1>
   <p>A cross-platform native toolbox for everyday tools, utilities, and workflows.</p>
   <p>
     <a href="https://github.com/FloodBoxApp/FloodBox/releases/tag/stable-test-latest">Stable channel</a> ·
