@@ -1,0 +1,27 @@
+{
+  "stable": {
+    "release_channel": "stable",
+    "product_name": "Flood Box",
+    "icon": "assets/branding/icon/flood-box.ico"
+  },
+  "nightly": {
+    "release_channel": "nightly",
+    "product_name": "Flood Box Nightly",
+    "icon": "assets/branding/nightly/icon/flood-box-nightly.ico"
+  },
+  "ui_colors": {
+    "ink": "101010",
+    "dark": "303030",
+    "foam": "EEEEEE",
+    "accent": "5C5C5C",
+    "surface": "1C1C1C",
+    "raised": "292929",
+    "border": "444444",
+    "muted": "A6A6A6",
+    "primary_hover": "E0E0E0",
+    "primary_pressed": "D0D0D0",
+    "secondary_hover": "363636",
+    "selected_hover": "484848",
+    "danger_hover": "484848"
+  }
+}

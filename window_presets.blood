@@ -1,0 +1,85 @@
+namespace flood_box.window_presets
+
+/// Overlay intent. Controls need input; status surfaces do not by default.
+@derive(Copy, Eq)
+pub enum OverlayPurpose {
+    Notification
+    Progress
+    Status
+    Controls
+}
+
+/// User override for the input behavior implied by an overlay's purpose.
+@derive(Copy, Eq)
+pub enum OverlayInputPreference {
+    Automatic
+    ClickThrough
+    Interactive
+}
+
+/// Commands exposed by the native system-tray context menu.
+@derive(Copy, Eq)
+pub enum TrayAction {
+    OpenExpandedTray
+    OpenApplication
+    OpenSettings
+    ExitApplication
+}
+
+pub const EXPANDED_TRAY_AUTO_CLOSE_DEFAULT: bool = true
+
+/// Resolves automatic overlay input and user overrides into the native click-through flag.
+@budget(max_heap_allocs: 0)
+pub fn overlay_ignores_mouse(
+    purpose: OverlayPurpose,
+    preference: OverlayInputPreference,
+) -> bool {
+    match preference {
+        .Automatic => !(purpose is .Controls)
+        .ClickThrough => true
+        .Interactive => false
+    }
+}
+
+/// Standard application window preset, sized in logical points.
+pub fn application(visible: bool) -> ui.app.WindowSpec {
+    ui.app.WindowSpec {
+        kind: .Standard {
+            initial_size: ui.Size { w: 1120.0, h: 760.0 }
+            min: .Some(ui.Size { w: 800.0, h: 600.0 })
+            close: .Ask
+            visible
+        }
+    }
+}
+
+/// Compact interactive panel used by the system-tray left-click action.
+pub fn expanded_tray(visible: bool) -> ui.app.WindowSpec {
+    ui.app.WindowSpec {
+        kind: .FloatingPanel {
+            size: ui.Size { w: 420.0, h: 560.0 }
+            min: .Some(ui.Size { w: 360.0, h: 420.0 })
+            focus: .Activating
+            ignores_mouse: false
+            close: .Hide
+            visible
+        }
+    }
+}
+
+/// Status/control overlay preset. Its purpose and preference decide click-through behavior.
+pub fn overlay(
+    visible: bool,
+    purpose: OverlayPurpose,
+    preference: OverlayInputPreference,
+) -> ui.app.WindowSpec {
+    ui.app.WindowSpec {
+        kind: .OverlayHud {
+            size: ui.Size { w: 480.0, h: 144.0 }
+            ignores_mouse: overlay_ignores_mouse(purpose, preference)
+            level: .Status
+            close: .Hide
+            visible
+        }
+    }
+}

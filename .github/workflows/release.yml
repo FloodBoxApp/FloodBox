@@ -1,0 +1,452 @@
+name: Release
+
+on:
+  push:
+    branches: [Nightly]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      stable_test:
+        description: Publish a Stable-channel test release from the Stable branch
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      release_name: ${{ steps.meta.outputs.release_name }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - name: Check out complete history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate manifest and branch/tag pairing
+        id: meta
+        shell: pwsh
+        run: |
+          $isNightlyPush = $env:GITHUB_REF -eq 'refs/heads/Nightly'
+          $isStableTest = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and '${{ inputs.stable_test }}' -eq 'true'
+          if ($isStableTest -and $env:GITHUB_REF -ne 'refs/heads/Stable') { throw 'Stable test releases must be dispatched from the Stable branch.' }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and !$isStableTest) { throw 'Only the Stable-channel test release is currently supported for manual dispatch.' }
+          $expectedChannel = if ($isNightlyPush -or ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '-[a-g]$')) { 'nightly' } else { 'stable' }
+          ./scripts/version.ps1 -Action self-test
+          $meta = & ./scripts/version.ps1 -Action validate -Channel $expectedChannel -Json | ConvertFrom-Json
+
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+            if ($tagVersion -ne $meta.version) {
+              throw "Tag '$env:GITHUB_REF_NAME' does not match package version '$($meta.version)'."
+            }
+            if ($meta.prerelease) {
+              git merge-base --is-ancestor $env:GITHUB_SHA origin/Nightly
+              if ($LASTEXITCODE -ne 0) { throw 'Pre-release tags must point to a commit on Nightly.' }
+            } else {
+              git merge-base --is-ancestor $env:GITHUB_SHA origin/Stable
+              if ($LASTEXITCODE -ne 0) { throw 'Stable release tags must point to a commit on Stable.' }
+              throw 'Stable release publishing is disabled until a native Linux build and runtime smoke test are part of the release matrix.'
+            }
+            $releaseTag = $env:GITHUB_REF_NAME
+          } elseif ($isStableTest) {
+            $releaseTag = 'stable-test-latest'
+          } else {
+            $releaseTag = 'nightly-latest'
+          }
+
+          $channel = if ($isNightlyPush) { 'nightly' } elseif ($meta.prerelease) { 'beta' } else { 'stable' }
+          $prerelease = $channel -ne 'stable' -or $isStableTest
+          $releaseName = if ($isStableTest) { "Flood Box Stable test $($meta.version)" } elseif ($channel -eq 'stable') { "Flood Box $($meta.version)" } else { "Flood Box Nightly $($meta.version)" }
+          "version=$($meta.version)" >> $env:GITHUB_OUTPUT
+          "channel=$channel" >> $env:GITHUB_OUTPUT
+          "release_tag=$releaseTag" >> $env:GITHUB_OUTPUT
+          "release_name=$releaseName" >> $env:GITHUB_OUTPUT
+          "prerelease=$($prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: windows-x64
+          - os: macos-15
+            platform: macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Restore Blood toolchain cache
+        id: blood-toolchain
+        uses: actions/cache@v6
+        with:
+          path: ~/.blood
+          key: ${{ runner.os }}-blood-0.0.26
+
+      - name: Restore Blood package cache (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/blood
+            ~/Library/Caches/blood
+          key: ${{ runner.os }}-blood-packages-${{ hashFiles('package.blood', 'package.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-blood-packages-
+
+      - name: Restore Blood package cache (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/blood/cache
+          key: ${{ runner.os }}-blood-packages-${{ hashFiles('package.blood', 'package.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-blood-packages-
+
+      - name: Install Blood (macOS)
+        if: runner.os == 'macOS' && steps.blood-toolchain.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          installer="$RUNNER_TEMP/install-blood.sh"
+          curl --fail --location https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh --output "$installer"
+          sh "$installer" --root "$HOME/.blood" --version 0.0.26 --repo anomalyco/blood
+
+      - name: Install Blood (Windows)
+        if: runner.os == 'Windows' && steps.blood-toolchain.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-blood.ps1'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.ps1' -OutFile $installer
+          pwsh -NoProfile -File $installer -Version 0.0.26 -InstallRoot (Join-Path $HOME '.blood') -NoPathUpdate
+
+      - name: Add Blood to PATH (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Add Blood to PATH (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Join-Path $HOME '.blood/bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Validate channel version
+        shell: pwsh
+        env:
+          RELEASE_CHANNEL: ${{ needs.validate.outputs.channel == 'stable' && 'stable' || 'nightly' }}
+          RELEASE_PLATFORM: ${{ matrix.platform }}
+          RELEASE_BUILD: ${{ github.run_number }}
+        run: |
+          ./scripts/version.ps1 -Action validate -Channel $env:RELEASE_CHANNEL
+          ./scripts/set-channel.ps1 -Channel $env:RELEASE_CHANNEL -Platform $env:RELEASE_PLATFORM -BuildNumber $env:RELEASE_BUILD
+          ./scripts/set-channel.ps1 -Channel $env:RELEASE_CHANNEL -Platform $env:RELEASE_PLATFORM -BuildNumber $env:RELEASE_BUILD -CheckOnly
+
+      - name: Check, test and lint
+        shell: pwsh
+        run: |
+          blood check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build native executable
+        shell: pwsh
+        run: blood build -o flood-box
+
+      - name: Set up Go for the embedded Sigstore verifier
+        uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.2
+          cache: true
+          cache-dependency-path: tools/sigstore-verifier/go.sum
+
+      - name: Package Windows executable and MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_CHANNEL: ${{ needs.validate.outputs.channel }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          $baseVersion = ($env:RELEASE_VERSION -split '-')[0]
+          $assetVersion = if ($env:RELEASE_CHANNEL -eq 'nightly') { "$($env:RELEASE_VERSION)-nightly.$env:RUN_NUMBER" } else { $env:RELEASE_VERSION }
+          $productName = if ($env:RELEASE_CHANNEL -eq 'stable') { 'Flood Box' } else { 'Flood Box Nightly' }
+          $iconPath = if ($env:RELEASE_CHANNEL -eq 'stable') { 'assets/branding/icon/flood-box.ico' } else { 'assets/branding/nightly/icon/flood-box-nightly.ico' }
+          $upgradeCode = if ($env:RELEASE_CHANNEL -eq 'stable') { 'A7F5E9A4-9BB4-4BCE-8EE3-9A69D7D1E4F0' } else { 'B8D62D8E-6F75-4F8E-91B0-A760E2F31C66' }
+          $stage = Join-Path $env:RUNNER_TEMP 'flood-box-package'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item flood-box.exe (Join-Path $stage 'flood-box.exe')
+          Copy-Item README.md (Join-Path $stage 'README.md')
+          $updaterStage = Join-Path $stage 'updater'
+          New-Item -ItemType Directory -Force $updaterStage | Out-Null
+          Copy-Item updater/windows.ps1 (Join-Path $updaterStage 'windows.ps1')
+          go build -C tools/sigstore-verifier -mod=readonly -trimpath -ldflags='-s -w' -o (Join-Path $updaterStage 'sigstore-verify.exe') .
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the embedded Sigstore verifier.' }
+          if ($env:RELEASE_CHANNEL -eq 'stable') {
+            $brandingStage = Join-Path $stage 'branding'
+            New-Item -ItemType Directory -Force $brandingStage | Out-Null
+            Get-ChildItem -LiteralPath 'assets/branding' -Force |
+              Where-Object { $_.Name -ne 'nightly' } |
+              ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $brandingStage -Recurse -Force }
+          } else {
+            Copy-Item assets/branding/nightly (Join-Path $stage 'branding') -Recurse
+          }
+
+          $exeName = "Flood-Box-$assetVersion-windows-x64.exe"
+          $zipName = "Flood-Box-$assetVersion-windows-x64.zip"
+          $msiName = "Flood-Box-$assetVersion-windows-x64.msi"
+          Copy-Item flood-box.exe $exeName
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipName -CompressionLevel Optimal
+
+          $wixTools = Join-Path $env:RUNNER_TEMP 'wix-tools'
+          dotnet tool install wix --version 5.0.2 --tool-path $wixTools
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install WiX Toolset 5.0.2.' }
+          $env:PATH = "$wixTools;$env:PATH"
+          wix build .github/installer/windows.wxs -arch x64 -o $msiName `
+            -d "ProductName=$productName" `
+            -d "ProductVersion=$baseVersion" `
+            -d "UpgradeCode=$upgradeCode" `
+            -d "ExePath=$(Join-Path (Get-Location) 'flood-box.exe')" `
+            -d "UpdaterPath=$(Join-Path (Get-Location) 'updater/windows.ps1')" `
+            -d "VerifierPath=$(Join-Path (Get-Location) (Join-Path $updaterStage 'sigstore-verify.exe'))" `
+            -d "IconPath=$(Join-Path (Get-Location) $iconPath)"
+          if ($LASTEXITCODE -ne 0) { throw 'WiX failed to build the MSI installer.' }
+
+      - name: Package macOS app, DMG and archives
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_CHANNEL: ${{ needs.validate.outputs.channel }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          base_version="${RELEASE_VERSION%%-*}"
+          if [[ "$RELEASE_CHANNEL" != "stable" ]]; then
+            product_name="Flood Box Nightly"
+            icon_source="assets/branding/nightly/icon/flood-box-nightly-512.png"
+          else
+            product_name="Flood Box"
+            icon_source="assets/branding/icon/flood-box-512.png"
+          fi
+          asset_version="$RELEASE_VERSION"
+          if [[ "$RELEASE_CHANNEL" == "nightly" ]]; then asset_version="${RELEASE_VERSION}-nightly.${RUN_NUMBER}"; fi
+
+          mkdir -p build/release/icon.iconset
+          sips -z 16 16 "$icon_source" --out build/release/icon.iconset/icon_16x16.png >/dev/null
+          sips -z 32 32 "$icon_source" --out build/release/icon.iconset/icon_16x16@2x.png >/dev/null
+          sips -z 32 32 "$icon_source" --out build/release/icon.iconset/icon_32x32.png >/dev/null
+          sips -z 64 64 "$icon_source" --out build/release/icon.iconset/icon_32x32@2x.png >/dev/null
+          sips -z 128 128 "$icon_source" --out build/release/icon.iconset/icon_128x128.png >/dev/null
+          sips -z 256 256 "$icon_source" --out build/release/icon.iconset/icon_128x128@2x.png >/dev/null
+          sips -z 256 256 "$icon_source" --out build/release/icon.iconset/icon_256x256.png >/dev/null
+          sips -z 512 512 "$icon_source" --out build/release/icon.iconset/icon_256x256@2x.png >/dev/null
+          sips -z 512 512 "$icon_source" --out build/release/icon.iconset/icon_512x512.png >/dev/null
+          sips -z 1024 1024 "$icon_source" --out build/release/icon.iconset/icon_512x512@2x.png >/dev/null
+          iconutil -c icns build/release/icon.iconset -o build/release/AppIcon.icns
+
+          app="build/release/${product_name}.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp flood-box "$app/Contents/MacOS/flood-box"
+          chmod 755 "$app/Contents/MacOS/flood-box"
+          cp build/release/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+          cp updater/update.sh "$app/Contents/Resources/update.sh"
+          chmod 755 "$app/Contents/Resources/update.sh"
+          go build -C tools/sigstore-verifier -mod=readonly -trimpath -ldflags='-s -w' -o "$app/Contents/Resources/sigstore-verify" .
+          chmod 755 "$app/Contents/Resources/sigstore-verify"
+          cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>${product_name}</string>
+            <key>CFBundleDisplayName</key><string>${product_name}</string>
+            <key>CFBundleIdentifier</key><string>com.starhollow2008.floodbox$( [[ "$RELEASE_CHANNEL" == "stable" ]] || printf '.nightly' )</string>
+            <key>CFBundleExecutable</key><string>flood-box</string>
+            <key>CFBundleIconFile</key><string>AppIcon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${base_version}</string>
+            <key>CFBundleVersion</key><string>${RUN_NUMBER}</string>
+          </dict></plist>
+          PLIST
+
+          app_zip="Flood-Box-${asset_version}-macos-arm64.zip"
+          dmg="Flood-Box-${asset_version}-macos-arm64.dmg"
+          binary_tar="Flood-Box-${asset_version}-macos-arm64.tar.gz"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$app_zip"
+          mkdir -p build/release/dmg
+          cp -R "$app" build/release/dmg/
+          ln -s /Applications build/release/dmg/Applications
+          hdiutil create -volname "$product_name" -srcfolder build/release/dmg -ov -format UDZO "$dmg"
+          tar -czf "$binary_tar" flood-box README.md
+          cp flood-box "Flood-Box-${asset_version}-macos-arm64"
+
+      - name: Upload platform packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.platform }}
+          path: |
+            Flood-Box-*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Sign and publish release
+    needs: [validate, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download platform packages
+        uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums and update manifest
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_CHANNEL: ${{ needs.validate.outputs.channel }}
+          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
+          RELEASE_NAME: ${{ needs.validate.outputs.release_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          mapfile -t packages < <(find . -maxdepth 1 -type f -printf '%f\n' | sort)
+          if [[ ${#packages[@]} -eq 0 ]]; then echo "No release packages were produced." >&2; exit 1; fi
+          sha256sum "${packages[@]}" > SHA256SUMS
+          export PACKAGES_JSON="$(python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          entries = []
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["REPOSITORY"]
+          for path in sorted(Path('.').iterdir()):
+              if not path.is_file() or path.name == 'SHA256SUMS':
+                  continue
+              name = path.name
+              if name.endswith('.sigstore.json'):
+                  continue
+              if 'windows-x64' in name:
+                  platform = 'windows-x64'
+              elif 'macos-arm64' in name:
+                  platform = 'macos-arm64'
+              else:
+                  platform = 'metadata'
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              entries.append({
+                  'platform': platform,
+                  'file': name,
+                  'sha256': digest,
+                  'url': f'https://github.com/{repo}/releases/download/{tag}/{name}',
+                  'sigstoreBundle': f'https://github.com/{repo}/releases/download/{tag}/{name}.sigstore.json',
+              })
+          print(json.dumps(entries, separators=(',', ':')))
+          PY
+          )"
+          python3 - <<'PY'
+          import json, os
+          channel = os.environ['RELEASE_CHANNEL']
+          manifest = {
+              'schemaVersion': 1,
+              'product': 'Flood Box' if channel == 'stable' else 'Flood Box Nightly',
+              'channel': channel,
+              'version': os.environ['RELEASE_VERSION'],
+              'build': int(os.environ['RUN_NUMBER']),
+              'commit': os.environ['COMMIT_SHA'],
+              'tag': os.environ['RELEASE_TAG'],
+              'manifestSigstoreBundle': f"https://github.com/{os.environ['REPOSITORY']}/releases/download/{os.environ['RELEASE_TAG']}/update-manifest.json.sigstore.json",
+              'artifacts': json.loads(os.environ['PACKAGES_JSON']),
+          }
+          with open('update-manifest.json', 'w', encoding='utf-8', newline='\n') as f:
+              json.dump(manifest, f, indent=2)
+              f.write('\n')
+          PY
+          sha256sum update-manifest.json >> SHA256SUMS
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Sign packages and update metadata
+        shell: bash
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          for file in Flood-Box-* update-manifest.json SHA256SUMS; do
+            [[ -f "$file" ]] || continue
+            cosign sign-blob "$file" --bundle "$file.sigstore.json" --yes
+          done
+
+      - name: Create rolling Nightly tag
+        if: github.ref == 'refs/heads/Nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete nightly-latest --yes --cleanup-tag || true
+          git tag --force nightly-latest "$GITHUB_SHA"
+          git push --force origin refs/tags/nightly-latest
+
+      - name: Publish stable or beta release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
+          RELEASE_NAME: ${{ needs.validate.outputs.release_name }}
+          IS_PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=("$RELEASE_TAG" release-assets/* --title "$RELEASE_NAME" --generate-notes)
+          if [[ "$IS_PRERELEASE" == "true" ]]; then args+=(--prerelease --latest=false); fi
+          gh release create "${args[@]}"
+
+      - name: Publish Stable-channel test release
+        if: github.event_name == 'workflow_dispatch' && inputs.stable_test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NAME: ${{ needs.validate.outputs.release_name }}
+        run: |
+          gh release delete stable-test-latest --yes --cleanup-tag || true
+          git tag --force stable-test-latest "$GITHUB_SHA"
+          git push --force origin refs/tags/stable-test-latest
+          gh release create stable-test-latest release-assets/* \
+            --title "$RELEASE_NAME" \
+            --notes "Stable-channel test build for exercising stream switching and the in-app updater. This is a pre-release, not a production stable release. Linux native packages are not available yet." \
+            --prerelease --latest=false
+
+      - name: Publish rolling Nightly release
+        if: github.ref == 'refs/heads/Nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create nightly-latest release-assets/* \
+            --title "Flood Box Nightly" \
+            --notes "Latest build from the Nightly development branch. This build may be unstable." \
+            --prerelease --latest=false

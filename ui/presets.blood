@@ -1,0 +1,115 @@
+namespace flood_box.ui.presets
+
+/// Styles are rebuilt during each draw because StyleId values are frame-scoped.
+@derive(Copy)
+pub struct Styles {
+    pub page: ui.StyleId
+    pub panel: ui.StyleId
+    pub raised_panel: ui.StyleId
+    pub title: ui.StyleId
+    pub heading: ui.StyleId
+    pub body: ui.StyleId
+    pub muted: ui.StyleId
+    pub primary_button: ui.StyleId
+    pub secondary_button: ui.StyleId
+    pub selected_button: ui.StyleId
+    pub danger_button: ui.StyleId
+}
+
+fn ink() -> ui.Color { ui.Color.from_rgb(flood_box.branding.INK_RGB, 1.0) }
+fn midnight() -> ui.Color { ui.Color.from_rgb(flood_box.branding.DARK_RGB, 1.0) }
+fn foam() -> ui.Color { ui.Color.from_rgb(flood_box.branding.FOAM_RGB, 1.0) }
+fn accent() -> ui.Color { ui.Color.from_rgb(flood_box.branding.ACCENT_RGB, 1.0) }
+fn surface() -> ui.Color { ui.Color.from_rgb(flood_box.branding.SURFACE_RGB, 1.0) }
+fn raised() -> ui.Color { ui.Color.from_rgb(flood_box.branding.RAISED_RGB, 1.0) }
+fn border() -> ui.Color { ui.Color.from_rgb(flood_box.branding.BORDER_RGB, 1.0) }
+fn muted_ink() -> ui.Color { ui.Color.from_rgb(flood_box.branding.MUTED_RGB, 1.0) }
+
+/// Creates the common Flood Box styles for one draw pass.
+pub fn make_styles<Msg>(mut v: ui.View<Msg>) -> Styles {
+    Styles {
+        page: v.style(
+            ui.Style.plain()
+                .with_bg(ink())
+                .with_color(foam())
+                .with_font(ui.Font.sized(16.0, ui.FACE_REGULAR)),
+        )
+        panel: v.style(
+            ui.Style.plain()
+                .with_bg(surface())
+                .with_color(foam())
+                .with_border(1.0, border())
+                .with_radius(6.0),
+        )
+        raised_panel: v.style(
+            ui.Style.plain()
+                .with_bg(raised())
+                .with_color(foam())
+                .with_border(1.0, border())
+                .with_radius(6.0),
+        )
+        title: v.style(
+            ui.Style.plain()
+                .with_color(foam())
+                .with_font(ui.Font.sized(28.0, ui.FACE_SEMIBOLD)),
+        )
+        heading: v.style(
+            ui.Style.plain()
+                .with_color(foam())
+                .with_font(ui.Font.sized(20.0, ui.FACE_SEMIBOLD)),
+        )
+        body: v.style(
+            ui.Style.plain()
+                .with_color(foam())
+                .with_font(ui.Font.sized(16.0, ui.FACE_REGULAR)),
+        )
+        muted: v.style(
+            ui.Style.plain()
+                .with_color(muted_ink())
+                .with_font(ui.Font.sized(14.0, ui.FACE_REGULAR)),
+        )
+        primary_button: v.style(
+            ui.Style.plain()
+                .with_bg(foam())
+                .with_color(ink())
+                .with_border(1.0, foam())
+                .with_radius(6.0)
+                .with_pad_xy(16.0, 8.0)
+                .with_hover_bg(ui.Color.from_rgb(flood_box.branding.PRIMARY_HOVER_RGB, 1.0))
+                .with_pressed_bg(ui.Color.from_rgb(flood_box.branding.PRIMARY_PRESSED_RGB, 1.0))
+                .with_font(ui.Font.sized(16.0, ui.FACE_SEMIBOLD)),
+        )
+        secondary_button: v.style(
+            ui.Style.plain()
+                .with_bg(raised())
+                .with_color(foam())
+                .with_border(1.0, border())
+                .with_radius(6.0)
+                .with_pad_xy(16.0, 8.0)
+                .with_hover_bg(ui.Color.from_rgb(flood_box.branding.SECONDARY_HOVER_RGB, 1.0))
+                .with_pressed_bg(midnight())
+                .with_font(ui.Font.sized(16.0, ui.FACE_REGULAR)),
+        )
+        selected_button: v.style(
+            ui.Style.plain()
+                .with_bg(midnight())
+                .with_color(foam())
+                .with_border(1.0, midnight())
+                .with_radius(6.0)
+                .with_pad_xy(16.0, 8.0)
+                .with_hover_bg(ui.Color.from_rgb(flood_box.branding.SELECTED_HOVER_RGB, 1.0))
+                .with_font(ui.Font.sized(16.0, ui.FACE_SEMIBOLD)),
+        )
+        danger_button: v.style(
+            ui.Style.plain()
+                .with_bg(accent())
+                .with_color(foam())
+                .with_border(1.0, accent())
+                .with_radius(6.0)
+                .with_pad_xy(16.0, 8.0)
+                .with_hover_bg(ui.Color.from_rgb(flood_box.branding.DANGER_HOVER_RGB, 1.0))
+                .with_pressed_bg(midnight())
+                .with_font(ui.Font.sized(16.0, ui.FACE_SEMIBOLD)),
+        )
+    }
+}

@@ -1,0 +1,64 @@
+namespace flood_box.window_presets_tests
+
+test "application preset uses a standard desktop window" {
+    let spec = flood_box.window_presets.application(true)
+    match spec.kind {
+        .Standard { initial_size, min, close, visible, .. } => {
+            assert initial_size.w == 1120.0
+            assert initial_size.h == 760.0
+            assert close is .Ask
+            assert visible
+            match min {
+                .Some(size) => {
+                    assert size.w == 800.0
+                    assert size.h == 600.0
+                }
+                .None => assert false
+            }
+        }
+        _ => assert false
+    }
+}
+
+test "expanded tray is an activating floating panel" {
+    let spec = flood_box.window_presets.expanded_tray(true)
+    match spec.kind {
+        .FloatingPanel { size, focus, close, visible, .. } => {
+            assert size.w == 420.0
+            assert size.h == 560.0
+            assert focus is .Activating
+            assert close is .Hide
+            assert visible
+        }
+        _ => assert false
+    }
+}
+
+test "automatic overlay input follows the overlay purpose" {
+    assert flood_box.window_presets.overlay_ignores_mouse(.Notification, .Automatic)
+    assert flood_box.window_presets.overlay_ignores_mouse(.Progress, .Automatic)
+    assert flood_box.window_presets.overlay_ignores_mouse(.Status, .Automatic)
+    assert !flood_box.window_presets.overlay_ignores_mouse(.Controls, .Automatic)
+}
+
+test "overlay input preference can override the purpose default" {
+    assert flood_box.window_presets.overlay_ignores_mouse(.Controls, .ClickThrough)
+    assert !flood_box.window_presets.overlay_ignores_mouse(.Notification, .Interactive)
+}
+
+test "overlay window preset applies native input and stacking flags" {
+    let passive = flood_box.window_presets.overlay(true, .Status, .Automatic)
+    let interactive = flood_box.window_presets.overlay(true, .Controls, .Automatic)
+    match passive.kind {
+        .OverlayHud { ignores_mouse, level, visible, .. } => {
+            assert ignores_mouse
+            assert level is .Status
+            assert visible
+        }
+        _ => assert false
+    }
+    match interactive.kind {
+        .OverlayHud { ignores_mouse, .. } => assert !ignores_mouse
+        _ => assert false
+    }
+}

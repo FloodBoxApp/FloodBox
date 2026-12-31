@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [Stable, Nightly]
   pull_request:
   workflow_dispatch:
 
@@ -26,19 +26,19 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Restore Blood toolchain cache (Linux)
         if: runner.os == 'Linux'
         id: blood-toolchain-linux
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.blood
           key: ${{ runner.os }}-blood-0.0.26
 
       - name: Restore Blood package cache (Linux)
         if: runner.os == 'Linux'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cache/blood
           key: ${{ runner.os }}-blood-packages-${{ hashFiles('package.blood', 'package.lock') }}
@@ -48,14 +48,14 @@ jobs:
       - name: Restore Blood toolchain cache (macOS)
         if: runner.os == 'macOS'
         id: blood-toolchain-macos
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.blood
           key: ${{ runner.os }}-blood-0.0.26
 
       - name: Restore Blood package cache (macOS)
         if: runner.os == 'macOS'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/blood
@@ -67,14 +67,14 @@ jobs:
       - name: Restore Blood toolchain cache (Windows)
         if: runner.os == 'Windows'
         id: blood-toolchain-windows
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.blood
           key: ${{ runner.os }}-blood-0.0.26
 
       - name: Restore Blood package cache (Windows)
         if: runner.os == 'Windows'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/AppData/Local/blood/cache
           key: ${{ runner.os }}-blood-packages-${{ hashFiles('package.blood', 'package.lock') }}
@@ -112,6 +112,30 @@ jobs:
           $bloodBin = Join-Path $HOME '.blood/bin'
           if (-not (Test-Path $bloodBin)) { throw "Blood executable directory missing: $bloodBin" }
           $bloodBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Validate branch version (Nightly)
+        if: github.ref == 'refs/heads/Nightly'
+        shell: pwsh
+        env:
+          BUILD_PLATFORM: ${{ runner.os == 'Windows' && 'windows-x64' || (runner.os == 'macOS' && 'macos-arm64' || 'linux-x64') }}
+        run: |
+          ./scripts/version.ps1 -Action validate -Channel nightly
+          ./scripts/set-channel.ps1 -Channel nightly -Platform $env:BUILD_PLATFORM
+          ./scripts/set-channel.ps1 -Channel nightly -Platform $env:BUILD_PLATFORM -CheckOnly
+
+      - name: Validate branch version (stable)
+        if: github.ref == 'refs/heads/Stable'
+        shell: pwsh
+        env:
+          BUILD_PLATFORM: ${{ runner.os == 'Windows' && 'windows-x64' || (runner.os == 'macOS' && 'macos-arm64' || 'linux-x64') }}
+        run: |
+          ./scripts/version.ps1 -Action validate -Channel stable
+          ./scripts/set-channel.ps1 -Channel stable -Platform $env:BUILD_PLATFORM
+          ./scripts/set-channel.ps1 -Channel stable -Platform $env:BUILD_PLATFORM -CheckOnly
+
+      - name: Test version transitions
+        shell: pwsh
+        run: ./scripts/version.ps1 -Action self-test
 
       - name: Check
         run: blood check

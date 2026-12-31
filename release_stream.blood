@@ -1,0 +1,101 @@
+namespace flood_box.release_stream
+
+@derive(Copy, Eq)
+pub enum Stream {
+    Stable
+    Nightly
+}
+
+pub fn installed_default() -> Stream {
+    if flood_box.branding.RELEASE_CHANNEL == "stable" { .Stable } else { .Nightly }
+}
+
+pub fn parse(value: str) -> Option<Stream> {
+    match value.trim() {
+        "stable" => .Some(.Stable)
+        "nightly" => .Some(.Nightly)
+        _ => .None
+    }
+}
+
+pub fn value(stream: Stream) -> str {
+    match stream {
+        .Stable => "stable"
+        .Nightly => "nightly"
+    }
+}
+
+pub fn label(stream: Stream) -> str {
+    match stream {
+        .Stable => "Stable"
+        .Nightly => "Nightly"
+    }
+}
+
+pub fn config_directory() -> str needs { std.sys.Env } {
+    let root = match std.sys.Env.var("APPDATA") {
+        .Some(path) => path
+        .None => match std.sys.Env.var("XDG_CONFIG_HOME") {
+            .Some(path) => path
+            .None => {
+                let home = std.sys.Env.var("HOME") ?? std.sys.Env.var("USERPROFILE") ?? "."
+                std.path.join(home, ".config")
+            }
+        }
+    }
+    std.path.join(root, "flood-box")
+}
+
+fn settings_path() -> str needs { std.sys.Env } {
+    std.path.join(config_directory(), "release-stream")
+}
+
+pub fn load(default_stream: Stream) -> Stream needs { std.sys.Env, std.sys.Fs } {
+    let stored = std.sys.Fs.read_text(settings_path()) ?? ""
+    parse(stored) ?? default_stream
+}
+
+pub fn save(stream: Stream) -> bool needs { std.sys.Env, std.sys.Fs } {
+    let path = settings_path()
+    let directory = std.path.parent(path) ?? "."
+    try {
+        std.sys.Fs.make_dir_all(directory)?
+        std.sys.write_text(path, value(stream))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+test "release stream values round trip" {
+    assert parse(value(.Stable)) == .Some(.Stable)
+    assert parse(value(.Nightly)) == .Some(.Nightly)
+}
+
+test "default stream follows the installed app channel" {
+    if flood_box.branding.RELEASE_CHANNEL == "stable" {
+        assert installed_default() is .Stable
+    } else {
+        assert installed_default() is .Nightly
+    }
+}
+
+test "release stream parser trims whitespace and rejects unknown values" {
+    assert parse(" stable\n") == .Some(.Stable)
+    assert parse(" NIGHTLY ") is .None
+    assert parse("beta") is .None
+    assert parse("") is .None
+}
+
+test "release stream preference persists and reloads" {
+    let env = std.sys.EnvMap.from([("XDG_CONFIG_HOME", "/test/config")])?
+    provide { std.sys.MemFs, std.sys.Env.Fixed(move env) } {
+        assert load(.Stable) is .Stable
+        assert save(.Nightly)
+        assert load(.Stable) is .Nightly
+        assert save(.Stable)
+        assert load(.Nightly) is .Stable
+        std.sys.write_text(settings_path(), "beta")?
+        assert load(.Nightly) is .Nightly
+    }
+}

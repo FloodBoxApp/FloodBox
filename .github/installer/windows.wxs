@@ -1,0 +1,50 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="$(var.ProductName)"
+    Manufacturer="Flood Box"
+    Version="$(var.ProductVersion)"
+    UpgradeCode="$(var.UpgradeCode)"
+    Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of $(var.ProductName) is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="FloodBoxProductIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="FloodBoxProductIcon" />
+
+    <Feature Id="FloodBoxFeature" Title="$(var.ProductName)" Level="1">
+      <ComponentGroupRef Id="FloodBoxFiles" />
+      <ComponentGroupRef Id="FloodBoxUpdaterFiles" />
+      <ComponentGroupRef Id="FloodBoxShortcuts" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="$(var.ProductName)">
+        <Directory Id="UPDATERFOLDER" Name="updater" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="$(var.ProductName)" />
+    </StandardDirectory>
+    <ComponentGroup Id="FloodBoxFiles" Directory="INSTALLFOLDER">
+      <Component Id="FloodBoxExecutable" Guid="*">
+        <File Id="FloodBoxExe" Source="$(var.ExePath)" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+    <ComponentGroup Id="FloodBoxUpdaterFiles" Directory="UPDATERFOLDER">
+      <Component Id="FloodBoxWindowsUpdater" Guid="*">
+        <File Id="FloodBoxWindowsUpdaterScript" Source="$(var.UpdaterPath)" KeyPath="yes" />
+      </Component>
+      <Component Id="FloodBoxSigstoreVerifier" Guid="*">
+        <File Id="FloodBoxSigstoreVerifierExe" Source="$(var.VerifierPath)" />
+      </Component>
+    </ComponentGroup>
+    <ComponentGroup Id="FloodBoxShortcuts" Directory="ApplicationProgramsFolder">
+      <Component Id="FloodBoxStartMenuShortcut" Guid="*">
+        <Shortcut Id="FloodBoxStartMenuLink" Name="$(var.ProductName)" Target="[INSTALLFOLDER]flood-box.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveFloodBoxStartMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\Flood Box" Name="$(var.ProductName)Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
