@@ -1,11 +1,11 @@
 Package {
     name: "flood_box"
-    version: "0.1.0-a"
+    version: "0.1.0"
     entry: "flood_box.main"
     toolchain: "0.0.26"
     windows: Windows {
-        icon: "assets/branding/nightly/icon/flood-box-nightly.ico"
-        product: "Flood Box Nightly"
+        icon: "assets/branding/icon/flood-box.ico"
+        product: "Flood Box"
         description: "Cross-platform file and media toolbox"
         company: "Flood Box"
     }
