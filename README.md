@@ -9,14 +9,14 @@
     <a href="https://github.com/FloodBoxApp/FloodBox/discussions">Discussions</a>
   </p>
   <p>
-    <a href="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml"><img src="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml/badge.svg?branch=Stable" alt="Stable CI"></a>
-    <a href="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml"><img src="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml/badge.svg?branch=Nightly" alt="Nightly CI"></a>
-    <a href="https://img.shields.io/github/v/release/FloodBoxApp/FloodBox?include_prereleases&label=latest%20pre-release"><img src="https://img.shields.io/github/v/release/FloodBoxApp/FloodBox?include_prereleases&label=latest%20pre-release" alt="Latest pre-release"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml?query=branch%3AStable"><img src="https://img.shields.io/github/actions/workflow/status/FloodBoxApp/FloodBox/ci.yml?branch=Stable&label=Stable%20CI" alt="Stable CI"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml?query=branch%3ANightly"><img src="https://img.shields.io/github/actions/workflow/status/FloodBoxApp/FloodBox/ci.yml?branch=Nightly&label=Nightly%20CI" alt="Nightly CI"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/releases"><img src="https://img.shields.io/github/v/release/FloodBoxApp/FloodBox?include_prereleases&label=latest%20pre-release" alt="Latest pre-release"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 license"></a>
-    <img src="https://img.shields.io/badge/language-Blood-9b3b48" alt="Blood">
-    <img src="https://img.shields.io/badge/language-PowerShell-2671be" alt="PowerShell">
-    <img src="https://img.shields.io/badge/language-Go-00add8" alt="Go">
-    <img src="https://img.shields.io/badge/language-Shell-4eaa25" alt="Shell">
+    <a href="https://github.com/FloodBoxApp/FloodBox/search?l=blood"><img src="https://img.shields.io/badge/language-Blood-9b3b48" alt="Blood"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Stable/scripts"><img src="https://img.shields.io/badge/language-PowerShell-2671be" alt="PowerShell"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Stable/tools/sigstore-verifier"><img src="https://img.shields.io/badge/language-Go-00add8" alt="Go"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Stable/.github/workflows"><img src="https://img.shields.io/badge/language-Shell-4eaa25" alt="Shell"></a>
   </p>
 </div>
 
