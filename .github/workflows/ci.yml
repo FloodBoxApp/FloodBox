@@ -49,7 +49,7 @@ jobs:
           cat > "$RUNNER_TEMP/wgpu-clang" <<'EOF'
           #!/bin/sh
           prefix="$RUNNER_TEMP/wgpu-native"
-          exec clang-19 -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" "$@"
+          exec clang-19 -DUI_LINUX_HAS_WGPU=1 -I"$BLOOD_WGPU_INCLUDE" -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" "$@"
           EOF
           chmod +x "$RUNNER_TEMP/wgpu-clang"
           echo "BLOOD_CC=$RUNNER_TEMP/wgpu-clang" >> "$GITHUB_ENV"
@@ -58,6 +58,20 @@ jobs:
       - name: Install Blood
         if: runner.os != 'Windows'
         uses: anomalyco/blood/.github/actions/setup-blood@v0.0.26
+
+      - name: Stage wgpu header inside the Blood UI package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ui_source=$(find "$HOME/.cache/blood/v1/pkgs" -name wayland_stubs.c -print -quit)
+          if [ -z "$ui_source" ]; then
+            echo 'Could not locate Blood UI package source' >&2
+            exit 1
+          fi
+          ui_root=$(dirname "$ui_source")
+          mkdir -p "$ui_root/vendor/include/webgpu"
+          cp "$RUNNER_TEMP/wgpu-native/include/webgpu/webgpu.h" "$ui_root/vendor/include/webgpu/webgpu.h"
+          echo "BLOOD_WGPU_INCLUDE=$ui_root/vendor/include" >> "$GITHUB_ENV"
 
       - name: Install Blood on Windows
         if: runner.os == 'Windows'
