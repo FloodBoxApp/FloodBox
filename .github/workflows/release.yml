@@ -233,6 +233,7 @@ jobs:
             -d "VerifierPath=$(Join-Path (Get-Location) 'tools/sigstore-verifier/sigstore-verify.exe')" `
             -d "IconPath=$(Join-Path (Get-Location) $iconPath)"
           if ($LASTEXITCODE -ne 0) { throw 'WiX failed to build the MSI installer.' }
+          Remove-Item -LiteralPath ([IO.Path]::ChangeExtension($msiName, '.wixpdb')) -Force -ErrorAction SilentlyContinue
 
       - name: Package macOS app, DMG and archives
         if: runner.os == 'macOS'
