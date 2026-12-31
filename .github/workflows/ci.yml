@@ -28,8 +28,59 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v5
 
+      - name: Restore Blood toolchain cache (Linux)
+        if: runner.os == 'Linux'
+        id: blood-toolchain-linux
+        uses: actions/cache@v5
+        with:
+          path: ~/.blood
+          key: ${{ runner.os }}-blood-0.0.26
+
+      - name: Restore Blood package cache (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/blood
+          key: ${{ runner.os }}-blood-packages-${{ hashFiles('package.blood', 'package.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-blood-packages-
+
+      - name: Restore Blood toolchain cache (macOS)
+        if: runner.os == 'macOS'
+        id: blood-toolchain-macos
+        uses: actions/cache@v5
+        with:
+          path: ~/.blood
+          key: ${{ runner.os }}-blood-0.0.26
+
+      - name: Restore Blood package cache (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/blood
+          key: ${{ runner.os }}-blood-packages-${{ hashFiles('package.blood', 'package.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-blood-packages-
+
+      - name: Restore Blood toolchain cache (Windows)
+        if: runner.os == 'Windows'
+        id: blood-toolchain-windows
+        uses: actions/cache@v5
+        with:
+          path: ~/.blood
+          key: ${{ runner.os }}-blood-0.0.26
+
+      - name: Restore Blood package cache (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v5
+        with:
+          path: ~/AppData/Local/blood/cache
+          key: ${{ runner.os }}-blood-packages-${{ hashFiles('package.blood', 'package.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-blood-packages-
+
       - name: Install Blood
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.blood-toolchain-linux.outputs.cache-hit != 'true' && steps.blood-toolchain-macos.outputs.cache-hit != 'true'
         shell: bash
         run: |
           installer="$RUNNER_TEMP/install-blood.sh"
@@ -37,17 +88,28 @@ jobs:
             https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh \
             --output "$installer"
           sh "$installer" --root "$HOME/.blood" --version 0.0.26 --repo anomalyco/blood
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - name: Install Blood on Windows
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.blood-toolchain-windows.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'install-blood.ps1'
           Invoke-WebRequest 'https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.ps1' -OutFile $installer
-          $installRoot = Join-Path $env:RUNNER_TEMP 'blood'
+          $installRoot = Join-Path $HOME '.blood'
           pwsh -NoProfile -File $installer -Version 0.0.26 -InstallRoot $installRoot -NoPathUpdate
-          "$installRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Add Blood to PATH (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Add Blood to PATH (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bloodBin = Join-Path $HOME '.blood/bin'
+          if (-not (Test-Path $bloodBin)) { throw "Blood executable directory missing: $bloodBin" }
+          $bloodBin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Check
         run: blood check
