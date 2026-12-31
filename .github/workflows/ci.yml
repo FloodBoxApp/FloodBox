@@ -28,43 +28,6 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v5
 
-      - name: Install Linux desktop build prerequisites
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          timeout 180s sudo apt-get update -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::ForceIPv4=true
-          timeout 180s sudo apt-get install --yes -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 clang-19 lld-19 libvulkan-dev mesa-vulkan-drivers \
-            libwayland-dev libxkbcommon-dev libx11-xcb-dev libxcb1-dev \
-            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-            libfreetype-dev libharfbuzz-dev libfontconfig1-dev unzip
-
-      - name: Install pinned wgpu-native for Linux
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          archive="$RUNNER_TEMP/wgpu-linux-x86_64-release.zip"
-          curl --fail --location \
-            https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip \
-            --output "$archive"
-          echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  $archive" | sha256sum --check
-          mkdir -p "$RUNNER_TEMP/wgpu-native"
-          unzip -q "$archive" -d "$RUNNER_TEMP/wgpu-native"
-          sudo install -D "$RUNNER_TEMP/wgpu-native/include/webgpu/webgpu.h" /usr/local/include/webgpu/webgpu.h
-          sudo install -D "$RUNNER_TEMP/wgpu-native/lib/libwgpu_native.so" /usr/local/lib/libwgpu_native.so
-          sudo ldconfig
-          cat > "$RUNNER_TEMP/wgpu-clang" <<'EOF'
-          #!/usr/bin/env bash
-          args=()
-          for arg in "$@"; do
-            [ "$arg" = "-fno-gnu-inline-asm" ] && continue
-            args+=("$arg")
-          done
-          exec clang-19 -DUI_LINUX_HAS_WGPU=1 -I/usr/local/include -L/usr/local/lib -Wl,-rpath,/usr/local/lib "${args[@]}"
-          EOF
-          chmod +x "$RUNNER_TEMP/wgpu-clang"
-          sudo install -m 0755 "$RUNNER_TEMP/wgpu-clang" /usr/local/bin/wgpu-clang
-          echo "BLOOD_CC=/usr/local/bin/wgpu-clang" >> "$GITHUB_ENV"
-
       - name: Install Blood
         if: runner.os != 'Windows'
         shell: bash
@@ -89,11 +52,17 @@ jobs:
       - name: Check
         run: blood check
 
-      - name: Test
+      - name: Test (Linux VM lane)
+        if: runner.os == 'Linux'
+        run: blood test --engine vm
+
+      - name: Test (native)
+        if: runner.os != 'Linux'
         run: blood test
 
       - name: Lint
         run: blood lint
 
       - name: Build
+        if: runner.os != 'Linux'
         run: blood build -o flood-box

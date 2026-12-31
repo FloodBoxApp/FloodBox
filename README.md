@@ -25,12 +25,11 @@ blood build -o flood-box
 
 On Windows the executable is emitted as `flood-box.exe`.
 
-The desktop UI needs Xcode Command Line Tools 16.3+ on macOS. Linux builds need
-Clang 19+, Vulkan, wgpu-native 29 and the Wayland/XCB, FreeType, HarfBuzz and
-Fontconfig development libraries. Windows x86-64 builds need Clang, the MSVC
+The desktop UI needs Xcode Command Line Tools 16.3+ on macOS. Linux native builds
+need Clang 19+, Vulkan, wgpu-native 29 and the Wayland/XCB, FreeType, HarfBuzz
+and Fontconfig development libraries. Windows x86-64 builds need Clang, the MSVC
 C++ Build Tools and the Windows SDK; Blood's Windows target is still
-experimental. The CI workflow installs the Linux prerequisites and pins the
-wgpu-native archive by SHA-256.
+experimental.
 
 ## Distribution goal
 
@@ -45,7 +44,10 @@ should expose its capabilities and report unsupported formats clearly.
 
 ## Platform support
 
-GitHub Actions will build and test Windows x86-64, macOS arm64, and Linux
-x86-64. Blood's Windows compiler support is experimental in the 0.x series,
-so Windows CI is an explicit compatibility gate rather than a claim of a
-fully mature compiler target.
+GitHub Actions runs checks, VM-backed tests and lint on Linux x86-64. Native
+builds and tests run on Windows x86-64 and macOS arm64. Linux native linking is
+currently blocked by Blood 0.0.26 refusing compiler depfiles for its fetched
+native UI package; the Linux job avoids claiming a native build until that
+upstream package-isolation issue is resolved. Blood's Windows compiler support
+is experimental in the 0.x series, so Windows CI is an explicit compatibility
+gate rather than a claim of a fully mature compiler target.
