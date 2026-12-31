@@ -12,6 +12,7 @@
     <a href="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml"><img src="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml/badge.svg?branch=Stable" alt="Stable CI"></a>
     <a href="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml"><img src="https://github.com/FloodBoxApp/FloodBox/actions/workflows/ci.yml/badge.svg?branch=Nightly" alt="Nightly CI"></a>
     <a href="https://img.shields.io/github/v/release/FloodBoxApp/FloodBox?include_prereleases&label=latest%20pre-release"><img src="https://img.shields.io/github/v/release/FloodBoxApp/FloodBox?include_prereleases&label=latest%20pre-release" alt="Latest pre-release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 license"></a>
     <img src="https://img.shields.io/badge/language-Blood-9b3b48" alt="Blood">
     <img src="https://img.shields.io/badge/language-PowerShell-2671be" alt="PowerShell">
     <img src="https://img.shields.io/badge/language-Go-00add8" alt="Go">
@@ -87,4 +88,4 @@ Bug reports, feature proposals, documentation improvements and code contribution
 
 ## License
 
-No license has been selected for this repository yet. Until a license is added, the default copyright rules apply; do not assume the source code is available for reuse, modification or redistribution. A license will be added after the project owner chooses one.
+Flood Box is licensed under the [Apache License 2.0](LICENSE). Third-party dependencies and assets remain subject to their own licenses and attribution requirements; see [CREDITS.md](CREDITS.md).

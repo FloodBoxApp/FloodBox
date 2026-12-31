@@ -2,7 +2,7 @@
 name: Bug report
 about: Report a reproducible problem in Flood Box.
 title: "[Bug]: "
-labels: bug, enhancement
+labels: bug
 assignees: ''
 
 ---

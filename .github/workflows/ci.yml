@@ -142,7 +142,7 @@ jobs:
 
       - name: Test (Linux VM lane)
         if: runner.os == 'Linux'
-        run: blood test --engine vm
+        run: blood test --engine vm --skip-tag native
 
       - name: Test (native)
         if: runner.os != 'Linux'
