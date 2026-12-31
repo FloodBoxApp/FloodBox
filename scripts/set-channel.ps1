@@ -45,18 +45,21 @@ $package = [IO.File]::ReadAllText($packagePath)
 $versionMatch = [regex]::Match($package, '(?m)^\s+version:\s*"(?<value>[^"]+)"\s*$')
 if (-not $versionMatch.Success) { throw 'Could not find Package.version in package.blood.' }
 $version = $versionMatch.Groups['value'].Value
-$identityRegex = '^https://github\.com/starhollow2008/Flood-box/\.github/workflows/release\.yml@refs/(heads/(Stable|Nightly)|tags/v[0-9][0-9A-Za-z.-]*)$'
+$identityRegex = '^https://github\.com/(starhollow2008/FloodBox|FloodBoxApp/FloodBox)/\.github/workflows/release\.yml@refs/(heads/(Stable|Nightly)|tags/v[0-9][0-9A-Za-z.-]*)$'
 $identityPattern = [regex]::new($identityRegex)
 $validIdentities = @(
-    'https://github.com/starhollow2008/Flood-box/.github/workflows/release.yml@refs/heads/Stable'
-    'https://github.com/starhollow2008/Flood-box/.github/workflows/release.yml@refs/heads/Nightly'
-    'https://github.com/starhollow2008/Flood-box/.github/workflows/release.yml@refs/tags/v0.1.0'
-    'https://github.com/starhollow2008/Flood-box/.github/workflows/release.yml@refs/tags/v0.1.0-a'
+    'https://github.com/starhollow2008/FloodBox/.github/workflows/release.yml@refs/heads/Stable'
+    'https://github.com/starhollow2008/FloodBox/.github/workflows/release.yml@refs/heads/Nightly'
+    'https://github.com/starhollow2008/FloodBox/.github/workflows/release.yml@refs/tags/v0.1.0'
+    'https://github.com/starhollow2008/FloodBox/.github/workflows/release.yml@refs/tags/v0.1.0-a'
+    'https://github.com/FloodBoxApp/FloodBox/.github/workflows/release.yml@refs/heads/Stable'
+    'https://github.com/FloodBoxApp/FloodBox/.github/workflows/release.yml@refs/heads/Nightly'
+    'https://github.com/FloodBoxApp/FloodBox/.github/workflows/release.yml@refs/tags/v0.1.0'
 )
 $invalidIdentities = @(
     'https://github.com/another-owner/Flood-box/.github/workflows/release.yml@refs/heads/Nightly'
     'https://github.com/starhollow2008/Flood-box/.github/workflows/ci.yml@refs/heads/Nightly'
-    'https://github.com/starhollow2008/Flood-box/.github/workflows/release.yml@refs/heads/main'
+    'https://github.com/starhollow2008/FloodBox/.github/workflows/release.yml@refs/heads/main'
     'http://github.com/starhollow2008/Flood-box/.github/workflows/release.yml@refs/heads/Stable'
 )
 foreach ($identity in $validIdentities) {

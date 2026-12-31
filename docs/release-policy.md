@@ -131,12 +131,12 @@ testing the Stable update stream; it is not a production stable release.
 
 The release manifest is designed as the app's channel feed:
 
-- Stable test feed: `https://github.com/starhollow2008/Flood-box/releases/download/stable-test-latest/update-manifest.json`
-- Nightly: `https://github.com/starhollow2008/Flood-box/releases/download/nightly-latest/update-manifest.json`
+- Stable test feed: `https://github.com/FloodBoxApp/FloodBox/releases/download/stable-test-latest/update-manifest.json`
+- Nightly: `https://github.com/FloodBoxApp/FloodBox/releases/download/nightly-latest/update-manifest.json`
 
 After the Linux native build/runtime gate is cleared, the production Stable feed
 will switch to
-`https://github.com/starhollow2008/Flood-box/releases/latest/download/update-manifest.json`.
+`https://github.com/FloodBoxApp/FloodBox/releases/latest/download/update-manifest.json`.
 
 Each release attaches `update-manifest.json`, which records the channel, version,
 build, commit, asset platform, download URL, SHA-256 digest and Sigstore bundle

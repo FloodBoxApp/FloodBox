@@ -1,4 +1,4 @@
-module github.com/starhollow2008/flood-box/tools/sigstore-verifier
+module github.com/FloodBoxApp/FloodBox/tools/sigstore-verifier
 
 go 1.27.0
 

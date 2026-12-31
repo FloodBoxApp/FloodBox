@@ -30,7 +30,7 @@ if ($Action -eq 'Install') {
     if (![Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$uri) -or
         $uri.Scheme -ne 'https' -or $uri.Host -ne 'github.com' -or
         $uri.UserInfo -or $uri.Query -or $uri.Fragment -or
-        $uri.AbsolutePath -cne "/starhollow2008/Flood-box/releases/download/$ExpectedTag/$FileName" -or
+        $uri.AbsolutePath -notin @("/starhollow2008/FloodBox/releases/download/$ExpectedTag/$FileName", "/starhollow2008/Flood-box/releases/download/$ExpectedTag/$FileName", "/FloodBoxApp/FloodBox/releases/download/$ExpectedTag/$FileName") -or
         $ExpectedTag -notin @('stable-test-latest', 'nightly-latest')) {
         throw 'The update URL is not a Flood Box release ZIP.'
     }
