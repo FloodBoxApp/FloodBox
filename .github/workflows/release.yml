@@ -201,8 +201,9 @@ jobs:
           $updaterStage = Join-Path $stage 'updater'
           New-Item -ItemType Directory -Force $updaterStage | Out-Null
           Copy-Item updater/windows.ps1 (Join-Path $updaterStage 'windows.ps1')
-          go build -C tools/sigstore-verifier -mod=readonly -trimpath -ldflags='-s -w' -o (Join-Path $updaterStage 'sigstore-verify.exe') .
+          go build -C tools/sigstore-verifier -mod=readonly -trimpath -ldflags='-s -w' -o sigstore-verify.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the embedded Sigstore verifier.' }
+          Copy-Item tools/sigstore-verifier/sigstore-verify.exe (Join-Path $updaterStage 'sigstore-verify.exe')
           if ($env:RELEASE_CHANNEL -eq 'stable') {
             $brandingStage = Join-Path $stage 'branding'
             New-Item -ItemType Directory -Force $brandingStage | Out-Null
@@ -229,7 +230,7 @@ jobs:
             -d "UpgradeCode=$upgradeCode" `
             -d "ExePath=$(Join-Path (Get-Location) 'flood-box.exe')" `
             -d "UpdaterPath=$(Join-Path (Get-Location) 'updater/windows.ps1')" `
-            -d "VerifierPath=$(Join-Path (Get-Location) (Join-Path $updaterStage 'sigstore-verify.exe'))" `
+            -d "VerifierPath=$(Join-Path (Get-Location) 'tools/sigstore-verifier/sigstore-verify.exe')" `
             -d "IconPath=$(Join-Path (Get-Location) $iconPath)"
           if ($LASTEXITCODE -ne 0) { throw 'WiX failed to build the MSI installer.' }
 
@@ -273,7 +274,8 @@ jobs:
           cp build/release/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
           cp updater/update.sh "$app/Contents/Resources/update.sh"
           chmod 755 "$app/Contents/Resources/update.sh"
-          go build -C tools/sigstore-verifier -mod=readonly -trimpath -ldflags='-s -w' -o "$app/Contents/Resources/sigstore-verify" .
+          verifier_path="$PWD/$app/Contents/Resources/sigstore-verify"
+          go build -C tools/sigstore-verifier -mod=readonly -trimpath -ldflags='-s -w' -o "$verifier_path" .
           chmod 755 "$app/Contents/Resources/sigstore-verify"
           cat > "$app/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
