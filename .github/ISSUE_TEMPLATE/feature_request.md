@@ -3,7 +3,8 @@ name: Feature request
 about: Suggest a user-facing improvement or new capability.
 title: "[Feature]: "
 labels: enhancement
-assignees: ""
+assignees: ''
+
 ---
 
 ## Problem or use case
