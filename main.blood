@@ -1,0 +1,43 @@
+namespace flood_box
+
+@derive(Copy, Eq) pub enum Msg { OpenTranscription, OpenConversion, OpenCompression }
+
+@derive(Copy) pub struct AppState { selected: Tool = .Home }
+
+@derive(Copy, Eq) pub enum Tool { Home, Transcription, Conversion, Compression }
+
+fn draw(s: AppState, mut v: ui.View<Msg>) {
+    let text_style = v.style(ui.Style.plain())
+    v.col("root", ui.Box { gap: 12.0 }.with_pad_all(20.0)) { mut v =>
+        v.text("title", "Flood Box", text_style)
+        v.text("subtitle", "A toolbox for files, media and more", text_style)
+        v.text("tools", "Tools", text_style)
+        v.button("transcription", "Audio transcription", Msg.OpenTranscription)
+        v.button("conversion", "File conversion", Msg.OpenConversion)
+        v.button("compression", "File compression", Msg.OpenCompression)
+        v.text("status", match s.selected {
+            .Home => "Choose a tool to get started"
+            .Transcription => "Transcription is coming soon"
+            .Conversion => "File conversion is coming soon"
+            .Compression => "File compression is coming soon"
+        }, text_style)
+    }
+}
+
+fn on(mut s: AppState, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg {
+        Msg.OpenTranscription => s.selected = .Transcription
+        Msg.OpenConversion => s.selected = .Conversion
+        Msg.OpenCompression => s.selected = .Compression
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        ui.app.run("Flood Box", 720.0, 520.0, AppState {}, draw, on)
+    }
+}
+
+test "tool selection starts at home" {
+    assert AppState {}.selected == .Home
+}

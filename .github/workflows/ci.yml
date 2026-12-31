@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Linux desktop build prerequisites
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-19 lld-19 libvulkan-dev mesa-vulkan-drivers \
+            libwayland-dev libxkbcommon-dev libx11-xcb-dev libxcb1-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libfreetype-dev libharfbuzz-dev libfontconfig1-dev unzip
+
+      - name: Install pinned wgpu-native for Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/wgpu-linux-x86_64-release.zip"
+          curl --fail --location \
+            https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip \
+            --output "$archive"
+          echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/wgpu-native"
+          unzip -q "$archive" -d "$RUNNER_TEMP/wgpu-native"
+          cat > "$RUNNER_TEMP/wgpu-clang" <<'EOF'
+          #!/bin/sh
+          prefix="$RUNNER_TEMP/wgpu-native"
+          exec clang-19 -DUI_LINUX_HAS_WGPU=1 -I"$prefix/include" -L"$prefix/lib" -Wl,-rpath,"$prefix/lib" "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/wgpu-clang"
+          echo "BLOOD_CC=$RUNNER_TEMP/wgpu-clang" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/wgpu-native/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+
+      - name: Install Blood
+        if: runner.os != 'Windows'
+        uses: anomalyco/blood/.github/actions/setup-blood@v0.0.26
+
+      - name: Install Blood on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-blood.ps1'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.ps1' -OutFile $installer
+          $installRoot = Join-Path $env:RUNNER_TEMP 'blood'
+          pwsh -NoProfile -File $installer -Version 0.0.26 -InstallRoot $installRoot -NoPathUpdate
+          "$installRoot\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Check
+        run: blood check
+
+      - name: Test
+        run: blood test
+
+      - name: Lint
+        run: blood lint
+
+      - name: Build
+        run: blood build -o flood-box
