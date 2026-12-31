@@ -5,12 +5,23 @@
 | Branch or tag | Purpose | Update policy |
 | --- | --- | --- |
 | `Stable` | Stable line | Updated manually from work that is ready to promote. It is not automatically merged from `Nightly`. |
-| `Nightly` | Active development line | Receives ongoing changes. Every push runs the release build and refreshes the rolling `nightly-latest` pre-release. It may be unstable. |
+| `Nightly` | Active development line | Receives ongoing changes and is periodically synchronized with maintenance fixes, documentation and workflow updates from `Stable`. Every push runs the release build and refreshes the rolling `nightly-latest` pre-release. It may be unstable. |
 | `vMAJOR.MINOR.PATCH-a` through `-g` | Versioned beta/pre-release | Published from a commit on `Nightly`. |
 | `vMAJOR.MINOR.PATCH` | Stable release | Published from a commit on `Stable` when manually tagged. |
 
 `Stable` is the stable source branch, not a promise that every commit is a public
 stable release. Promotion from `Nightly` to `Stable` is a deliberate manual step.
+
+## Keeping branches in sync
+
+Merge `Stable` into `Nightly` when Stable receives fixes, release tooling,
+community documentation or other changes that should also be present in the
+development line. Do not reset `Nightly` to `Stable`: preserve Nightly-only
+changes, its prerelease version and its channel identity. After merging, restore
+the `-a` through `-g` version in `package.blood` and run
+`scripts/set-channel.ps1 -Channel nightly` so `branding.blood` and the Windows
+package metadata remain Nightly-specific. Changes from `Nightly` reach `Stable`
+only through deliberate promotion.
 
 ## Version format
 
