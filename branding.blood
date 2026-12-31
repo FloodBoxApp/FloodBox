@@ -1,9 +1,9 @@
 namespace flood_box.branding
 
 /// Generated from assets/branding/channels.json by scripts/set-channel.ps1.
-pub const PRODUCT_NAME: str = "Flood Box"
-pub const RELEASE_CHANNEL: str = "stable"
-pub const VERSION: str = "0.1.0"
+pub const PRODUCT_NAME: str = "Flood Box Nightly"
+pub const RELEASE_CHANNEL: str = "nightly"
+pub const VERSION: str = "0.1.0-a"
 pub const BUILD_NUMBER: u64 = 0u64
 pub const PLATFORM: str = "windows-x64"
 pub const RELEASE_SIGNER_IDENTITY_REGEX: str = r#"^https://github\.com/(starhollow2008/FloodBox|FloodBoxApp/FloodBox)/\.github/workflows/release\.yml@refs/(heads/(Stable|Nightly)|tags/v[0-9][0-9A-Za-z.-]*)$"#
