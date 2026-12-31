@@ -1,0 +1,15 @@
+namespace flood_box.release_stream_tests
+
+@tag("native")
+test "release stream preference persists and reloads" {
+    let env = std.sys.EnvMap.from([("XDG_CONFIG_HOME", "/test/config")])?
+    provide { std.sys.MemFs, std.sys.Env.Fixed(move env) } {
+        assert flood_box.release_stream.load(.Stable) is .Stable
+        assert flood_box.release_stream.save(.Nightly)
+        assert flood_box.release_stream.load(.Stable) is .Nightly
+        assert flood_box.release_stream.save(.Stable)
+        assert flood_box.release_stream.load(.Nightly) is .Stable
+        std.sys.write_text("/test/config/flood-box/release-stream", "beta")?
+        assert flood_box.release_stream.load(.Nightly) is .Nightly
+    }
+}
