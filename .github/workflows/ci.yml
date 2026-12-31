@@ -32,8 +32,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes clang-19 lld-19 libvulkan-dev mesa-vulkan-drivers \
+          sudo apt-get install --yes -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 clang-19 lld-19 libvulkan-dev mesa-vulkan-drivers \
             libwayland-dev libxkbcommon-dev libx11-xcb-dev libxcb1-dev \
             libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
             libfreetype-dev libharfbuzz-dev libfontconfig1-dev unzip
