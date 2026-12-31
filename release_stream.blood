@@ -87,6 +87,7 @@ test "release stream parser trims whitespace and rejects unknown values" {
     assert parse("") is .None
 }
 
+@tag("native")
 test "release stream preference persists and reloads" {
     let env = std.sys.EnvMap.from([("XDG_CONFIG_HOME", "/test/config")])?
     provide { std.sys.MemFs, std.sys.Env.Fixed(move env) } {

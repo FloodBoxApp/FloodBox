@@ -11,6 +11,11 @@ on:
         required: true
         default: true
         type: boolean
+      windows_only:
+        description: Build only Windows for a quicker Stable updater test while macOS runners are queued
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -86,11 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-2025
-            platform: windows-x64
-          - os: macos-15
-            platform: macos-arm64
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.stable_test && inputs.windows_only && '[{"os":"windows-2025","platform":"windows-x64"}]' || '[{"os":"windows-2025","platform":"windows-x64"},{"os":"macos-15","platform":"macos-arm64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
@@ -316,6 +317,7 @@ jobs:
   publish:
     name: Sign and publish release
     needs: [validate, build]
+    if: ${{ always() && needs.validate.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -435,13 +437,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_NAME: ${{ needs.validate.outputs.release_name }}
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
         run: |
           gh release delete stable-test-latest --yes --cleanup-tag || true
           git tag --force stable-test-latest "$GITHUB_SHA"
           git push --force origin refs/tags/stable-test-latest
           gh release create stable-test-latest release-assets/* \
             --title "$RELEASE_NAME" \
-            --notes "Stable-channel test build for exercising stream switching and the in-app updater. This is a pre-release, not a production stable release. Linux native packages are not available yet." \
+            --notes "Stable-channel test build for exercising stream switching and the in-app updater. This is a pre-release, not a production stable release. Linux native packages are not available yet.$([[ \"$WINDOWS_ONLY\" == \"true\" ]] && printf ' This test feed currently contains Windows packages only; macOS packages are deferred until the hosted runner is available.')" \
             --prerelease --latest=false
 
       - name: Publish rolling Nightly release
