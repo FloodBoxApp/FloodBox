@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/branding/icon/flood-box-512.png" width="128" height="128" alt="Flood Box application icon">
+  <img src="assets/branding/nightly/icon/flood-box-nightly-512.png" width="128" height="128" alt="Flood Box Nightly application icon">
   <h1>Flood Box</h1>
   <p>A cross-platform native toolbox for everyday tools, utilities, and workflows.</p>
   <p>
@@ -14,9 +14,9 @@
     <a href="https://github.com/FloodBoxApp/FloodBox/releases"><img src="https://img.shields.io/github/v/release/FloodBoxApp/FloodBox?include_prereleases&label=latest%20pre-release" alt="Latest pre-release"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 license"></a>
     <a href="https://github.com/FloodBoxApp/FloodBox/search?l=blood"><img src="https://img.shields.io/badge/language-Blood-9b3b48" alt="Blood"></a>
-    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Stable/scripts"><img src="https://img.shields.io/badge/language-PowerShell-2671be" alt="PowerShell"></a>
-    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Stable/tools/sigstore-verifier"><img src="https://img.shields.io/badge/language-Go-00add8" alt="Go"></a>
-    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Stable/.github/workflows"><img src="https://img.shields.io/badge/language-Shell-4eaa25" alt="Shell"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Nightly/scripts"><img src="https://img.shields.io/badge/language-PowerShell-2671be" alt="PowerShell"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Nightly/tools/sigstore-verifier"><img src="https://img.shields.io/badge/language-Go-00add8" alt="Go"></a>
+    <a href="https://github.com/FloodBoxApp/FloodBox/tree/Nightly/.github/workflows"><img src="https://img.shields.io/badge/language-Shell-4eaa25" alt="Shell"></a>
   </p>
 </div>
 
