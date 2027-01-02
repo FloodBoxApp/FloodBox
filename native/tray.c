@@ -136,9 +136,15 @@ uint32_t flood_box_tray_poll(uint32_t minimize_to_tray) {
     if (panel && IsWindowVisible(panel)) g_panel_seen = GetTickCount64();
     uint32_t event = g_pending;
     g_pending = EV_NONE;
+    {
+        static int last = -1;
+        HWND a = find_window(g_app_title);
+        int now = a ? (IsWindowVisible(a) ? 1 : 0) | (IsIconic(a) ? 2 : 0) : 8;
+        if (now != last || event) { fprintf(stderr, "DBG t=%llu state=%d->%d pending=%u min=%u\n", GetTickCount64(), last, now, event, minimize_to_tray); fflush(stderr); last = now; }
+    }
     if (event == EV_NONE && minimize_to_tray) {
         HWND app = find_window(g_app_title);
-        if (app && IsIconic(app)) { fprintf(stderr, "DBG iconic vis=%d h=%llu\n", IsWindowVisible(app), (unsigned long long)(uintptr_t)app); fflush(stderr); }
+        if (0) { fprintf(stderr, "DBG iconic vis=%d h=%llu\n", IsWindowVisible(app), (unsigned long long)(uintptr_t)app); fflush(stderr); }
         if (app && IsWindowVisible(app) && IsIconic(app)) event = EV_MINIMIZED;
     }
     return event;
@@ -147,6 +153,7 @@ uint32_t flood_box_tray_poll(uint32_t minimize_to_tray) {
 void flood_box_tray_focus_app(void) {
     HWND app = find_window(g_app_title);
     if (!app) return;
+    fprintf(stderr, "DBG t=%llu focus_app\n", GetTickCount64()); fflush(stderr);
     if (IsIconic(app)) ShowWindow(app, SW_RESTORE);
     SetForegroundWindow(app);
 }
