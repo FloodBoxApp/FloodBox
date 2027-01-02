@@ -1,0 +1,12 @@
+DBG t=488625 state=-1->1 pending=0 flags=3
+DBG t=499718 state=1->1 pending=0 flags=1
+DBG t=499718 state=1->0 pending=0 flags=1
+DBG t=502796 state=0->0 pending=3 flags=1
+DBG t=505890 state=0->0 pending=1 flags=1
+DBG t=505906 focus_app
+DBG t=505906 state=0->1 pending=0 flags=3
+DBG t=512937 state=1->3 pending=0 flags=3
+DBG t=512937 state=3->2 pending=0 flags=1
+DBG t=514937 state=2->2 pending=1 flags=1
+DBG t=515015 focus_app
+DBG t=515015 state=2->1 pending=0 flags=3
