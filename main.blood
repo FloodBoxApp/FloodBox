@@ -17,6 +17,13 @@ pub enum Tool {
 }
 
 @derive(Copy, Eq)
+pub enum SettingsPage {
+    General
+    Overlay
+    Updates
+}
+
+@derive(Copy, Eq)
 pub enum UpdateUiState {
     NotChecked
     Checking
@@ -40,6 +47,7 @@ pub enum Msg {
     OpenConversion
     OpenCompression
     OpenSettings
+    SelectSettingsPage(SettingsPage)
     OpenApplication
     OpenExpandedTray
     CloseExpandedTray
@@ -65,6 +73,8 @@ pub enum Msg {
 @derive(Copy)
 pub struct AppState {
     selected: Tool = .Home
+    settings_page: SettingsPage = .General
+    latest_build: Option<u64> = .None
     application_visible: bool = true
     expanded_tray_visible: bool = false
     expanded_tray_focused: bool = false
@@ -105,194 +115,217 @@ fn shell(state: AppState, mut sh: ui.app.Shell<WindowId, Msg>) {
     sh.on_quit(Msg.ExitRequested)
 }
 
-fn draw_application_header(mut v: ui.View<Msg>, styles: ui.presets.Styles) {
-    v.row("header", ui.Box { gap: 16.0 }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-        v.col("brand", ui.Box { gap: 4.0 }) { mut v =>
-            v.text("brand-title", flood_box.branding.PRODUCT_NAME, styles.title)
-            v.text("brand-subtitle", "Your toolbox for files and media", styles.muted)
-        }
-        v.row("header-actions", ui.Box { gap: 8.0 }.with_align(.Center)) { mut v =>
-            v.button_styled("quick-access", "Quick access", styles.secondary_button, Msg.OpenExpandedTray)
-            v.button_styled("show-status", "Show status overlay", styles.secondary_button, Msg.ShowStatusOverlay)
-        }
-    }
+fn build_label(build: u64) -> str {
+    if build == 0u64 { "local build" } else { "build ${build}" }
+}
+
+fn installed_label() -> str {
+    "${flood_box.branding.VERSION} (${build_label(flood_box.branding.BUILD_NUMBER)})"
+}
+
+fn nav_button(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles, key: str, label: str, tool: Tool, move msg: Msg) {
+    v.button_styled(
+        key,
+        label,
+        if state.selected == tool { styles.selected_button } else { styles.secondary_button },
+        msg,
+    )
 }
 
 fn draw_navigation(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
     v.col(
         "navigation",
-        ui.Box { gap: 8.0 }
-            .with_w(.Fixed { pt: 224.0 })
+        ui.Box { gap: ui.presets.SPACE_SM }
+            .with_w(.Fixed { pt: ui.presets.SIDEBAR_WIDTH })
             .with_h(.Fill)
-            .with_pad_all(16.0)
+            .with_pad_all(ui.presets.SPACE_LG)
             .with_style(styles.panel),
     ) { mut v =>
-        v.text("navigation-heading", "Workspace", styles.heading)
-        v.button_styled(
-            "nav-home",
-            "Overview",
-            if state.selected is .Home { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenHome,
-        )
-        v.button_styled(
-            "nav-transcription",
-            "Audio transcription",
-            if state.selected is .Transcription { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenTranscription,
-        )
-        v.button_styled(
-            "nav-conversion",
-            "File conversion",
-            if state.selected is .Conversion { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenConversion,
-        )
-        v.button_styled(
-            "nav-compression",
-            "File compression",
-            if state.selected is .Compression { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenCompression,
-        )
-        v.button_styled(
-            "nav-settings",
-            "Settings",
-            if state.selected is .Settings { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenSettings,
-        )
-        v.text("navigation-footnote", "More tools will appear here", styles.muted)
+        v.text("brand-title", flood_box.branding.PRODUCT_NAME, styles.heading)
+        nav_button(state, mut v, styles, "nav-home", "Overview", .Home, Msg.OpenHome)
+        v.text("navigation-tools", "Tools", styles.muted)
+        nav_button(state, mut v, styles, "nav-transcription", "Audio transcription", .Transcription, Msg.OpenTranscription)
+        nav_button(state, mut v, styles, "nav-conversion", "File conversion", .Conversion, Msg.OpenConversion)
+        nav_button(state, mut v, styles, "nav-compression", "File compression", .Compression, Msg.OpenCompression)
+        v.text("navigation-app", "Application", styles.muted)
+        nav_button(state, mut v, styles, "nav-settings", "Settings", .Settings, Msg.OpenSettings)
+        v.button_styled("quick-access", "Quick access", styles.secondary_button, Msg.OpenExpandedTray)
+        v.text("navigation-version", installed_label(), styles.muted)
     }
 }
 
+fn draw_page_header(mut v: ui.View<Msg>, styles: ui.presets.Styles, title: str, detail: str) {
+    v.col("page-header", ui.Box { gap: ui.presets.SPACE_XS }) { mut v =>
+        v.text("page-title", title, styles.title)
+        v.text("page-detail", detail, styles.muted)
+    }
+}
+
+fn card_box(styles: ui.presets.Styles) -> ui.Box {
+    ui.Box { gap: ui.presets.SPACE_SM }.with_pad_all(ui.presets.SPACE_LG).with_style(styles.panel)
+}
+
+fn draw_tool_card(mut v: ui.View<Msg>, styles: ui.presets.Styles, key: str, title: str, detail: str, move msg: Msg) {
+    v.col(key, card_box(styles)) { mut v =>
+        v.row("card-header", ui.Box { gap: ui.presets.SPACE_MD }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
+            v.text("card-title", title, styles.heading)
+            v.text("card-badge", "Coming soon", styles.badge)
+        }
+        v.text("card-detail", detail, styles.muted)
+        v.button_styled("card-open", "View", styles.secondary_button, msg)
+    }
+}
+
+fn draw_planned_tool(mut v: ui.View<Msg>, styles: ui.presets.Styles, title: str, detail: str) {
+    draw_page_header(mut v, styles, title, detail)
+    v.col("planned-tool", card_box(styles)) { mut v =>
+        v.text("planned-title", "Not available yet", styles.heading)
+        v.text("planned-detail", "This tool is planned. It does not process any files yet.", styles.muted)
+    }
+}
+
+const TRANSCRIPTION_DETAIL: str = "Local speech recognition for audio and video files."
+const CONVERSION_DETAIL: str = "Convert documents, images, audio and video."
+const COMPRESSION_DETAIL: str = "Create and extract common archive formats."
+
+fn draw_general_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
+    v.col("expanded-tray-setting", card_box(styles)) { mut v =>
+        v.text("expanded-tray-setting-title", "Expanded tray", styles.heading)
+        v.text(
+            "expanded-tray-setting-description",
+            if state.expanded_tray_auto_close { "The quick panel closes when it loses focus." } else { "The quick panel stays open when it loses focus." },
+            styles.muted,
+        )
+        v.button_styled(
+            "expanded-tray-auto-close",
+            if state.expanded_tray_auto_close { "Disable focus auto-close" } else { "Enable focus auto-close" },
+            styles.secondary_button,
+            Msg.ToggleExpandedTrayAutoClose,
+        )
+    }
+    v.text("settings-session-note", "This setting applies for this session only.", styles.muted)
+}
+
+fn draw_overlay_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
+    v.col("overlay-setting", card_box(styles)) { mut v =>
+        v.text("overlay-setting-title", "Overlay input", styles.heading)
+        v.text("overlay-setting-description", "Choose how overlays receive mouse input. Automatic uses the overlay's purpose.", styles.muted)
+        v.row("overlay-preferences", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+            v.button_styled(
+                "overlay-automatic",
+                "Automatic",
+                if state.overlay_input_preference is .Automatic { styles.selected_button } else { styles.secondary_button },
+                Msg.SetOverlayInputPreference(.Automatic),
+            )
+            v.button_styled(
+                "overlay-click-through",
+                "Click-through",
+                if state.overlay_input_preference is .ClickThrough { styles.selected_button } else { styles.secondary_button },
+                Msg.SetOverlayInputPreference(.ClickThrough),
+            )
+            v.button_styled(
+                "overlay-interactive",
+                "Interactive",
+                if state.overlay_input_preference is .Interactive { styles.selected_button } else { styles.secondary_button },
+                Msg.SetOverlayInputPreference(.Interactive),
+            )
+        }
+        v.row("overlay-previews", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+            v.button_styled("preview-status-overlay", "Preview status", styles.secondary_button, Msg.ShowStatusOverlay)
+            v.button_styled("preview-controls-overlay", "Preview controls", styles.secondary_button, Msg.ShowControlsOverlay)
+        }
+    }
+    v.text("settings-session-note", "This setting applies for this session only.", styles.muted)
+}
+
+fn draw_update_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
+    v.col("release-stream-setting", card_box(styles)) { mut v =>
+        v.text("release-stream-title", "Update stream", styles.heading)
+        v.row("release-stream-options", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+            v.button_styled(
+                "release-stream-stable",
+                "Stable",
+                if state.release_stream is .Stable { styles.selected_button } else { styles.secondary_button },
+                Msg.SetReleaseStream(.Stable),
+            )
+            v.button_styled(
+                "release-stream-nightly",
+                "Nightly",
+                if state.release_stream is .Nightly { styles.selected_button } else { styles.secondary_button },
+                Msg.SetReleaseStream(.Nightly),
+            )
+        }
+        v.text(
+            "release-stream-description",
+            if state.release_stream is .Stable { "Follows stable releases." } else { "Follows frequent development builds, which may be unstable." },
+            styles.muted,
+        )
+        v.text(
+            "release-stream-save-status",
+            if state.release_stream_saved { "Your update stream preference is saved on this device." } else { "Could not save your update stream preference. Check access to your user settings folder." },
+            if state.release_stream_saved { styles.muted } else { styles.warning },
+        )
+    }
+    v.col("app-updates-setting", card_box(styles)) { mut v =>
+        v.text("app-updates-title", "App updates", styles.heading)
+        v.text("app-updates-version", "Installed: ${flood_box.branding.PRODUCT_NAME} ${installed_label()}", styles.body)
+        if state.latest_build is .Some(build) {
+            v.text("app-updates-latest", "Latest published: ${build_label(build)}", styles.body)
+        }
+        v.text(
+            "app-updates-status",
+            match state.update_ui_state {
+                .NotChecked => "Updates have not been checked yet."
+                .Checking => "Checking the selected update stream..."
+                .Current => "Flood Box is up to date."
+                .Available => "An update is available for the selected stream."
+                .Installing => "Preparing the update. Flood Box will restart."
+                .Error => "The update check or installation failed. Try again."
+            },
+            styles.muted,
+        )
+        v.row("app-update-actions", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+            v.button_styled("check-for-updates", "Check for updates", styles.secondary_button, Msg.CheckUpdates)
+            if state.update_ui_state is .Available {
+                v.button_styled("install-update", "Install update", styles.primary_button, Msg.InstallUpdate)
+            }
+        }
+    }
+}
+
+fn draw_settings_tab(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles, key: str, label: str, page: SettingsPage) {
+    v.button_styled(
+        key,
+        label,
+        if state.settings_page == page { styles.selected_button } else { styles.secondary_button },
+        Msg.SelectSettingsPage(page),
+    )
+}
+
 fn draw_tool_content(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
-    v.scroll("tool-content", ui.Box { gap: 16.0 }.with_h(.Fill)) { mut v =>
+    v.scroll("tool-content", ui.Box { gap: ui.presets.SPACE_LG }.with_h(.Fill)) { mut v =>
         match state.selected {
             .Home => {
-                v.text("page-title", "Overview", styles.heading)
-                v.text("overview-intro", "Choose a tool to get started.", styles.body)
-                v.col("tool-list", ui.Box { gap: 12.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("tool-list-heading", "Tool availability", styles.heading)
-                    v.row("transcription-summary", ui.Box { gap: 12.0 }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-                        v.text("transcription-summary-title", "Audio transcription", styles.body)
-                        v.text("transcription-summary-status", "Coming soon", styles.muted)
-                    }
-                    v.row("conversion-summary", ui.Box { gap: 12.0 }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-                        v.text("conversion-summary-title", "File conversion", styles.body)
-                        v.text("conversion-summary-status", "Coming soon", styles.muted)
-                    }
-                    v.row("compression-summary", ui.Box { gap: 12.0 }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-                        v.text("compression-summary-title", "File compression", styles.body)
-                        v.text("compression-summary-status", "Coming soon", styles.muted)
-                    }
-                }
+                draw_page_header(mut v, styles, "Overview", "Your toolbox for files and media")
+                draw_tool_card(mut v, styles, "transcription-card", "Audio transcription", TRANSCRIPTION_DETAIL, Msg.OpenTranscription)
+                draw_tool_card(mut v, styles, "conversion-card", "File conversion", CONVERSION_DETAIL, Msg.OpenConversion)
+                draw_tool_card(mut v, styles, "compression-card", "File compression", COMPRESSION_DETAIL, Msg.OpenCompression)
             }
-            .Transcription => {
-                v.text("page-title", "Audio transcription", styles.heading)
-                v.text("tool-status", "Coming soon", styles.muted)
-                v.text("tool-description", "Local speech recognition for supported audio and video files.", styles.body)
-            }
-            .Conversion => {
-                v.text("page-title", "File conversion", styles.heading)
-                v.text("tool-status", "Coming soon", styles.muted)
-                v.text("tool-description", "Convert files between supported document, image, audio and video formats.", styles.body)
-            }
-            .Compression => {
-                v.text("page-title", "File compression", styles.heading)
-                v.text("tool-status", "Coming soon", styles.muted)
-                v.text("tool-description", "Create and extract common archive formats.", styles.body)
-            }
+            .Transcription => draw_planned_tool(mut v, styles, "Audio transcription", TRANSCRIPTION_DETAIL)
+            .Conversion => draw_planned_tool(mut v, styles, "File conversion", CONVERSION_DETAIL)
+            .Compression => draw_planned_tool(mut v, styles, "File compression", COMPRESSION_DETAIL)
             .Settings => {
-                v.text("page-title", "Settings", styles.heading)
-                v.text("window-settings-heading", "Window behavior", styles.body)
-                v.col("expanded-tray-setting", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("expanded-tray-setting-title", "Expanded tray", styles.heading)
-                    v.text("expanded-tray-setting-description", "Choose whether the quick panel closes when it loses focus.", styles.muted)
-                    v.button_styled(
-                        "expanded-tray-auto-close",
-                        if state.expanded_tray_auto_close { "Disable focus auto-close" } else { "Enable focus auto-close" },
-                        styles.secondary_button,
-                        Msg.ToggleExpandedTrayAutoClose,
-                    )
+                draw_page_header(mut v, styles, "Settings", "Window behavior, overlays and updates")
+                v.row("settings-tabs", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+                    draw_settings_tab(state, mut v, styles, "settings-general", "General", .General)
+                    draw_settings_tab(state, mut v, styles, "settings-overlay", "Overlay", .Overlay)
+                    draw_settings_tab(state, mut v, styles, "settings-updates", "Updates", .Updates)
                 }
-                v.col("overlay-setting", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("overlay-setting-title", "Overlay input", styles.heading)
-                    v.text("overlay-setting-description", "Choose how overlays receive mouse input. Automatic uses the overlay's purpose.", styles.muted)
-                    v.row("overlay-preferences", ui.Box { gap: 8.0 }) { mut v =>
-                        v.button_styled(
-                            "overlay-automatic",
-                            "Automatic",
-                            if state.overlay_input_preference is .Automatic { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetOverlayInputPreference(.Automatic),
-                        )
-                        v.button_styled(
-                            "overlay-click-through",
-                            "Click-through",
-                            if state.overlay_input_preference is .ClickThrough { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetOverlayInputPreference(.ClickThrough),
-                        )
-                        v.button_styled(
-                            "overlay-interactive",
-                            "Interactive",
-                            if state.overlay_input_preference is .Interactive { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetOverlayInputPreference(.Interactive),
-                        )
-                    }
-                    v.row("overlay-previews", ui.Box { gap: 8.0 }) { mut v =>
-                        v.button_styled("preview-status-overlay", "Preview status", styles.secondary_button, Msg.ShowStatusOverlay)
-                        v.button_styled("preview-controls-overlay", "Preview controls", styles.secondary_button, Msg.ShowControlsOverlay)
-                    }
+                match state.settings_page {
+                    .General => draw_general_settings(state, mut v, styles)
+                    .Overlay => draw_overlay_settings(state, mut v, styles)
+                    .Updates => draw_update_settings(state, mut v, styles)
                 }
-                v.col("release-stream-setting", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("release-stream-title", "Update stream", styles.heading)
-                    v.text("installed-build-label", "Installed app", styles.muted)
-                    v.text("installed-build-value", flood_box.branding.PRODUCT_NAME, styles.body)
-                    v.row("release-stream-options", ui.Box { gap: 8.0 }) { mut v =>
-                        v.button_styled(
-                            "release-stream-stable",
-                            "Stable",
-                            if state.release_stream is .Stable { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetReleaseStream(.Stable),
-                        )
-                        v.button_styled(
-                            "release-stream-nightly",
-                            "Nightly",
-                            if state.release_stream is .Nightly { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetReleaseStream(.Nightly),
-                        )
-                    }
-                    v.text(
-                        "release-stream-description",
-                        if state.release_stream is .Stable { "Follows stable releases." } else { "Follows frequent development builds, which may be unstable." },
-                        styles.muted,
-                    )
-                    v.text(
-                        "release-stream-save-status",
-                        if state.release_stream_saved { "Your update stream preference is saved on this device." } else { "Could not save your update stream preference. Check access to your user settings folder." },
-                        if state.release_stream_saved { styles.muted } else { styles.danger_button },
-                    )
-                    v.text("release-stream-update-note", "Changing the stream selects where updates come from. The installed app changes only after an update is installed.", styles.muted)
-                }
-                v.col("app-updates-setting", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("app-updates-title", "App updates", styles.heading)
-                    v.text("app-updates-version", "Installed version: ${flood_box.branding.VERSION}", styles.body)
-                    v.text(
-                        "app-updates-status",
-                        match state.update_ui_state {
-                            .NotChecked => "Updates have not been checked yet."
-                            .Checking => "Checking the selected update stream..."
-                            .Current => "Flood Box is up to date."
-                            .Available => "An update is available for the selected stream."
-                            .Installing => "Preparing the update. Flood Box will restart."
-                            .Error => "The update check or installation failed. Try again."
-                        },
-                        styles.muted,
-                    )
-                    v.row("app-update-actions", ui.Box { gap: 8.0 }) { mut v =>
-                        v.button_styled("check-for-updates", "Check for updates", styles.secondary_button, Msg.CheckUpdates)
-                        if state.update_ui_state is .Available {
-                            v.button_styled("install-update", "Install update", styles.primary_button, Msg.InstallUpdate)
-                        }
-                    }
-                }
-                v.text("settings-session-note", "These settings currently apply for this session.", styles.muted)
             }
         }
     }
@@ -300,18 +333,15 @@ fn draw_tool_content(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.St
 
 fn draw_application(state: AppState, mut v: ui.View<Msg>) {
     let styles = ui.presets.make_styles(mut v)
-    v.col(
+    v.row(
         "application-root",
-        ui.Box { gap: 24.0 }
-            .with_pad_all(24.0)
+        ui.Box { gap: ui.presets.SPACE_XL }
+            .with_pad_all(ui.presets.SPACE_XL)
             .with_h(.Fill)
             .with_style(styles.page),
     ) { mut v =>
-        draw_application_header(mut v, styles)
-        v.row("application-workspace", ui.Box { gap: 24.0 }.with_h(.Fill)) { mut v =>
-            draw_navigation(state, mut v, styles)
-            draw_tool_content(state, mut v, styles)
-        }
+        draw_navigation(state, mut v, styles)
+        draw_tool_content(state, mut v, styles)
     }
 }
 
@@ -389,6 +419,7 @@ fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .OpenConversion => { state.selected = .Conversion; state.application_visible = true }
         .OpenCompression => { state.selected = .Compression; state.application_visible = true }
         .OpenSettings => { state.selected = .Settings; state.application_visible = true }
+        .SelectSettingsPage(page) => state.settings_page = page
         .OpenApplication => state.application_visible = true
         .OpenExpandedTray => {
             state.expanded_tray_visible = true
@@ -417,6 +448,7 @@ fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .SetReleaseStream(stream) => {
             state.release_stream = stream
             state.release_stream_saved = false
+            state.latest_build = .None
             state.update_ui_state = .Checking
             cmds.after(std.time.Duration { ns: 50_000_000 }, Msg.RunUpdateCheck)
         }
@@ -428,10 +460,10 @@ fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .RunUpdateCheck => state.update_action = .Check
         .UpdateCheckCompleted(result) => {
             state.update_action = .None
-            state.update_ui_state = match result {
-                .Current => .Current
-                .Available => .Available
-                .Failed => .Error
+            match result {
+                .Current(build) => { state.update_ui_state = .Current; state.latest_build = .Some(build) }
+                .Available(build) => { state.update_ui_state = .Available; state.latest_build = .Some(build) }
+                .Failed => { state.update_ui_state = .Error; state.latest_build = .None }
             }
         }
         .InstallUpdate => {
@@ -577,9 +609,30 @@ test "starting an update check exposes checking state" {
 test "completed update check exposes update availability" {
     let s = AppState { update_ui_state: .Checking, update_action: .Check, ..AppState {} }
     let cmds = ui.Cmds.new<Msg>()
-    update(mut s, Msg.UpdateCheckCompleted(.Available), mut cmds)
+    update(mut s, Msg.UpdateCheckCompleted(.Available(16u64)), mut cmds)
     assert s.update_ui_state is .Available
+    assert s.latest_build == .Some(16u64)
     assert s.update_action is .None
+}
+
+test "settings pages switch without leaving settings" {
+    let s = AppState { selected: .Settings, ..AppState {} }
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.SelectSettingsPage(.Updates), mut cmds)
+    assert s.settings_page is .Updates
+    assert s.selected is .Settings
+}
+
+test "switching streams clears the previous stream's latest build" {
+    let s = AppState { release_stream: .Nightly, latest_build: .Some(15u64), ..AppState {} }
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.SetReleaseStream(.Stable), mut cmds)
+    assert s.latest_build is .None
+}
+
+test "build number zero is labelled as a local build" {
+    assert build_label(0u64) == "local build"
+    assert build_label(15u64) == "build 15"
 }
 
 test "selecting the current release stream retries saving it" {

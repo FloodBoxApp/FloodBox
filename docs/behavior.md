@@ -96,7 +96,12 @@ palette.
 ## Application
 
 - Launching Flood Box opens its native Application window.
-- The Application includes the home view, tool navigation and a Settings view.
+- The Application includes the home view, a sidebar for tool navigation and a
+  Settings view with General, Overlay and Updates pages.
+- The sidebar and the Updates page show the installed version and build number.
+  Builds not produced by the release workflow are labelled `local build`, and
+  any published build counts as an update for them. After a successful check,
+  the Updates page also shows the latest published build number.
 - The Expanded tray has its own native floating-panel window, with activity
   status and quick actions.
 - The Overlay has its own native HUD window. The Settings view can preview a
