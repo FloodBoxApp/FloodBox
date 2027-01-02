@@ -13,7 +13,7 @@ Package {
         symbols: ["flood_box_tray_*"]
         macos: Link { c_sources: ["native/tray.c"] }
         linux: Link { c_sources: ["native/tray.c"] }
-        windows: Link { c_sources: ["native/tray.c"], libs: ["shell32", "user32"] }
+        windows: Link { c_sources: ["native/tray.c"], libs: ["shell32", "user32"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
     } }
     deps: [
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
