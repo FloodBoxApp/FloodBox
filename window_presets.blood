@@ -57,7 +57,7 @@ pub fn application(visible: bool) -> ui.app.WindowSpec {
 pub fn expanded_tray(visible: bool) -> ui.app.WindowSpec {
     ui.app.WindowSpec {
         kind: .FloatingPanel {
-            size: ui.Size { w: 420.0, h: 560.0 }
+            size: ui.Size { w: 380.0, h: 440.0 }
             min: .Some(ui.Size { w: 360.0, h: 420.0 })
             focus: .Activating
             ignores_mouse: false

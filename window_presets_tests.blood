@@ -24,8 +24,8 @@ test "expanded tray is an activating floating panel" {
     let spec = flood_box.window_presets.expanded_tray(true)
     match spec.kind {
         .FloatingPanel { size, focus, close, visible, .. } => {
-            assert size.w == 420.0
-            assert size.h == 560.0
+            assert size.w == 380.0
+            assert size.h == 440.0
             assert focus is .Activating
             assert close is .Hide
             assert visible

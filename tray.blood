@@ -1,0 +1,20 @@
+/// System tray bindings. The native side lives in `native/tray.c`.
+namespace flood_box.tray
+
+pub const EVENT_OPEN_APP: u32 = 1u32
+pub const EVENT_OPEN_SETTINGS: u32 = 2u32
+pub const EVENT_OPEN_PANEL: u32 = 3u32
+pub const EVENT_CLOSE_PANEL: u32 = 4u32
+pub const EVENT_EXIT: u32 = 5u32
+pub const EVENT_MINIMIZED: u32 = 6u32
+
+pub const START_OK: i32 = 1i32
+pub const START_ALREADY_RUNNING: i32 = 2i32
+
+pub extern service Native {
+    fn start(app_title: [u8], panel_title: [u8]) -> i32 = "flood_box_tray_start"
+    fn poll(minimize_to_tray: u32) -> u32 = "flood_box_tray_poll"
+    fn focus_app() = "flood_box_tray_focus_app"
+    fn focus_panel() = "flood_box_tray_focus_panel"
+    fn stop() = "flood_box_tray_stop"
+}

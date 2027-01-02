@@ -9,6 +9,12 @@ Package {
         description: "Cross-platform file and media toolbox"
         company: "Flood Box"
     }
+    ffi: .Some { value: Ffi {
+        symbols: ["flood_box_tray_*"]
+        macos: Link { c_sources: ["native/tray.c"] }
+        linux: Link { c_sources: ["native/tray.c"] }
+        windows: Link { c_sources: ["native/tray.c"], libs: ["shell32", "user32"] }
+    } }
     deps: [
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }

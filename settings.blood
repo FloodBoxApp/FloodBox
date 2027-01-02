@@ -1,0 +1,70 @@
+/// User preferences persisted between launches as `key=value` lines.
+namespace flood_box.settings
+
+@derive(Copy, Eq)
+pub struct Preferences {
+    pub close_to_tray: bool = true
+    pub minimize_to_tray: bool = true
+    pub panel_auto_close: bool = flood_box.window_presets.EXPANDED_TRAY_AUTO_CLOSE_DEFAULT
+    pub overlay_input: flood_box.window_presets.OverlayInputPreference = .Automatic
+}
+
+fn overlay_value(value: flood_box.window_presets.OverlayInputPreference) -> str {
+    match value {
+        .Automatic => "automatic"
+        .ClickThrough => "click-through"
+        .Interactive => "interactive"
+    }
+}
+
+pub fn encode(prefs: Preferences) -> str {
+    "close_to_tray=${prefs.close_to_tray}\nminimize_to_tray=${prefs.minimize_to_tray}\npanel_auto_close=${prefs.panel_auto_close}\noverlay_input=${overlay_value(prefs.overlay_input)}\n"
+}
+
+/// Unknown keys and invalid values keep their defaults.
+pub fn decode(text: str) -> Preferences {
+    let prefs = Preferences {}
+    for line in text.split("\n") {
+        let parts = line.trim().split("=")
+        if parts.len() != 2u64 { continue }
+        let on = parts[1] == "true"
+        let valid = on || parts[1] == "false"
+        if parts[0] == "close_to_tray" && valid { prefs.close_to_tray = on }
+        if parts[0] == "minimize_to_tray" && valid { prefs.minimize_to_tray = on }
+        if parts[0] == "panel_auto_close" && valid { prefs.panel_auto_close = on }
+        if parts[0] == "overlay_input" {
+            if parts[1] == "click-through" { prefs.overlay_input = .ClickThrough }
+            if parts[1] == "interactive" { prefs.overlay_input = .Interactive }
+        }
+    }
+    prefs
+}
+
+fn path() -> str needs { std.sys.Env } {
+    std.path.join(flood_box.release_stream.config_directory(), "settings")
+}
+
+pub fn load() -> Preferences needs { std.sys.Env, std.sys.Fs } {
+    decode(std.sys.Fs.read_text(path()) ?? "")
+}
+
+pub fn save(prefs: Preferences) -> bool needs { std.sys.Env, std.sys.Fs } {
+    let target = path()
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(target) ?? ".")?
+        std.sys.write_text(target, encode(prefs))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+test "preferences round trip" {
+    let prefs = Preferences { close_to_tray: false, minimize_to_tray: false, panel_auto_close: false, overlay_input: .Interactive }
+    assert decode(encode(prefs)) == prefs
+}
+
+test "missing or invalid preferences keep defaults" {
+    assert decode("") == Preferences {}
+    assert decode("close_to_tray=maybe\noverlay_input=sideways\nunknown=1\nnoise") == Preferences {}
+}
