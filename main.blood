@@ -476,7 +476,7 @@ pub fn main() -> u8 {
             if state.expanded_tray_visible && !panel_visible { tray.Native.focus_panel() }
             panel_visible = state.expanded_tray_visible
 
-            let event = tray.Native.poll(if state.minimize_to_tray { 1u32 } else { 0u32 })
+            let event = tray.Native.poll((if state.minimize_to_tray { 1u32 } else { 0u32 }) + (if state.application_visible { 2u32 } else { 0u32 }))
             if tray_message(event) is .Some(msg) {
                 runner.send(mut state, .Application, msg, update)
                 runner.invalidate_all()

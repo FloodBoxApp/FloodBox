@@ -140,9 +140,9 @@ uint32_t flood_box_tray_poll(uint32_t minimize_to_tray) {
         static int last = -1;
         HWND a = find_window(g_app_title);
         int now = a ? (IsWindowVisible(a) ? 1 : 0) | (IsIconic(a) ? 2 : 0) : 8;
-        if (now != last || event) { fprintf(stderr, "DBG t=%llu state=%d->%d pending=%u min=%u\n", GetTickCount64(), last, now, event, minimize_to_tray); fflush(stderr); last = now; }
+        static uint32_t lm = 99; if (now != last || event || minimize_to_tray != lm) { fprintf(stderr, "DBG t=%llu state=%d->%d pending=%u flags=%u\n", GetTickCount64(), last, now, event, minimize_to_tray); fflush(stderr); last = now; lm = minimize_to_tray; }
     }
-    if (event == EV_NONE && minimize_to_tray) {
+    if (event == EV_NONE && (minimize_to_tray & 1)) {
         HWND app = find_window(g_app_title);
         if (0) { fprintf(stderr, "DBG iconic vis=%d h=%llu\n", IsWindowVisible(app), (unsigned long long)(uintptr_t)app); fflush(stderr); }
         if (app && IsWindowVisible(app) && IsIconic(app)) event = EV_MINIMIZED;
