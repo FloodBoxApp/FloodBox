@@ -22,6 +22,7 @@ enum {
 #include <windows.h>
 #include <shellapi.h>
 #include <wchar.h>
+#include <stdio.h>
 
 #define TRAY_MSG (WM_APP + 20)
 #define SHOW_MSG (WM_APP + 21)
@@ -137,6 +138,7 @@ uint32_t flood_box_tray_poll(uint32_t minimize_to_tray) {
     g_pending = EV_NONE;
     if (event == EV_NONE && minimize_to_tray) {
         HWND app = find_window(g_app_title);
+        if (app && IsIconic(app)) { fprintf(stderr, "DBG iconic vis=%d h=%llu\n", IsWindowVisible(app), (unsigned long long)(uintptr_t)app); fflush(stderr); }
         if (app && IsWindowVisible(app) && IsIconic(app)) event = EV_MINIMIZED;
     }
     return event;
