@@ -1,5 +1,13 @@
 namespace flood_box.ui.presets
 
+/// Spacing scale in logical points. Use these instead of one-off numbers.
+pub const SPACE_XS: f32 = 4.0
+pub const SPACE_SM: f32 = 8.0
+pub const SPACE_MD: f32 = 12.0
+pub const SPACE_LG: f32 = 16.0
+pub const SPACE_XL: f32 = 24.0
+pub const CONTENT_WIDTH: f32 = 640.0
+
 /// Styles are rebuilt during each draw because StyleId values are frame-scoped.
 @derive(Copy)
 pub struct Styles {
@@ -10,6 +18,8 @@ pub struct Styles {
     pub heading: ui.StyleId
     pub body: ui.StyleId
     pub muted: ui.StyleId
+    pub warning: ui.StyleId
+    pub badge: ui.StyleId
     pub primary_button: ui.StyleId
     pub secondary_button: ui.StyleId
     pub selected_button: ui.StyleId
@@ -67,6 +77,20 @@ pub fn make_styles<Msg>(mut v: ui.View<Msg>) -> Styles {
             ui.Style.plain()
                 .with_color(muted_ink())
                 .with_font(ui.Font.sized(14.0, ui.FACE_REGULAR)),
+        )
+        warning: v.style(
+            ui.Style.plain()
+                .with_color(foam())
+                .with_font(ui.Font.sized(14.0, ui.FACE_SEMIBOLD)),
+        )
+        badge: v.style(
+            ui.Style.plain()
+                .with_bg(raised())
+                .with_color(muted_ink())
+                .with_border(1.0, border())
+                .with_radius(6.0)
+                .with_pad_xy(8.0, 4.0)
+                .with_font(ui.Font.sized(12.0, ui.FACE_SEMIBOLD)),
         )
         primary_button: v.style(
             ui.Style.plain()

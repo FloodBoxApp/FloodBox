@@ -8,11 +8,10 @@ behaving as separate applications.
 
 - **Application:** the standard, full desktop window and primary workspace. The
   first native window and navigation layout are implemented.
-- **Tray:** the operating-system tray icon and its native context menu. The
-  action contract is defined, but the platform tray adapter is not implemented.
-- **Expanded tray:** a popup window for activity and quick actions. Its native
-  floating-panel surface and initial UI are implemented; opening it from the
-  actual tray icon awaits the tray adapter.
+- **Tray:** the operating-system tray icon and its native context menu.
+  Implemented on Windows; not yet on macOS or Linux.
+- **Expanded tray:** the quick access popup, opened by left-clicking the tray
+  icon and anchored to the bottom-right of the screen.
 - **Overlay:** on-screen surfaces for notifications, progress, status and
   controls. The native overlay surface and initial status/control previews are
   implemented; feature-specific overlay content remains future work.
@@ -27,23 +26,18 @@ the command to exit Flood Box.
 - The four window types must be available on Windows, macOS and Linux. Their
   appearance and user-visible behavior should be consistent across platforms;
   native integration details may differ where operating systems require it.
-- Closing the Application window hides it instead of terminating Flood Box. The
-  shared runner uses explicit quit policy, so hiding every window does not itself
-  end the process. The tray adapter is still required to restore the app after
-  the main window has been hidden.
-- Left-clicking the tray icon must open the Expanded tray. Right-clicking must
-  open the native tray context menu. Choosing Exit from that menu must fully
-  terminate the application and remove its tray icon. These tray interactions
-  are not wired yet; the expanded tray can currently be opened from the
-  Application window's Quick access action.
-- The Expanded tray closes when it loses focus by default. The Settings view
-  allows the user to disable this behavior. This preference currently lives in
-  memory for the current session and is not persisted between launches.
-- Overlay input preference is configurable as Automatic, Click-through or
-  Interactive. Automatic makes notification, progress and status overlays
-  click-through, while controls overlays receive pointer input. The setting is
-  currently session-only. The native OverlayHud is non-key, so interactive
-  overlays currently support pointer interaction rather than keyboard focus.
+- On Windows, closing or minimizing the Application window hides it to the tray
+  and Flood Box keeps running. Each behavior can be turned off in Settings.
+  Where there is no tray icon, closing the window quits.
+- Left-clicking the tray icon toggles the Expanded tray. Right-clicking opens a
+  menu with Open Flood Box, Settings and Exit.
+- Starting Flood Box again while it runs shows the existing window.
+- The Expanded tray closes when it loses focus by default.
+- Overlay input preference is Automatic, Click-through or Interactive. Automatic
+  makes notification, progress and status overlays click-through, while controls
+  overlays receive pointer input. The native OverlayHud is non-key, so
+  interactive overlays support pointer interaction rather than keyboard focus.
+- Settings are stored in `settings` in the user configuration directory.
 
 ## Cross-platform window architecture
 
@@ -96,26 +90,19 @@ palette.
 ## Application
 
 - Launching Flood Box opens its native Application window.
-- The Application includes the home view, tool navigation and a Settings view.
+- The Application is a single Settings page with Background, Overlay and Updates
+  sections. Tools are not part of the app yet.
+- The Updates section and the Expanded tray show the installed version and build
+  number. Builds not produced by the release workflow are labelled `local
+  build`, and any published build counts as an update for them. After a
+  successful check, the latest published build number is also shown.
 - The Expanded tray has its own native floating-panel window, with activity
   status and quick actions.
 - The Overlay has its own native HUD window. The Settings view can preview a
   passive status overlay or an interactive controls overlay.
-- Selecting transcription, conversion or compression updates the current view
-  and clearly marks the tool as coming soon.
 - Common colors, typography, panels and button states are defined in
   `ui/presets.blood`. Window geometry and native surface behavior are defined in
   `window_presets.blood`.
-- Window and overlay settings currently reset when the application restarts.
-- The current starter exposes tool entry points only. It does not yet process
-  files, run transcription or create archives.
-- When implemented, each tool owns its inputs, progress, result, cancellation
-  and error states.
-- Long-running work must not block the window event loop.
-- Jobs must report progress and support cancellation when the underlying
-  operation allows it.
-- File operations never silently overwrite an existing destination.
-- Errors identify the affected file and the reason the operation failed.
 
 ## Transcription (planned)
 

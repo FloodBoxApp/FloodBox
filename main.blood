@@ -4,16 +4,9 @@ namespace flood_box
 pub enum WindowId {
     Application
     ExpandedTray
-    Overlay
-}
-
-@derive(Copy, Eq)
-pub enum Tool {
-    Home
-    Transcription
-    Conversion
-    Compression
-    Settings
+    /// Click-through is fixed when a native window opens, so each mode has its own window.
+    OverlayPassive
+    OverlayInteractive
 }
 
 @derive(Copy, Eq)
@@ -35,15 +28,15 @@ enum UpdateAction {
 
 @derive(Copy, Eq)
 pub enum Msg {
-    OpenHome
-    OpenTranscription
-    OpenConversion
-    OpenCompression
     OpenSettings
     OpenApplication
     OpenExpandedTray
     CloseExpandedTray
     ToggleExpandedTrayAutoClose
+    ToggleCloseToTray
+    ToggleMinimizeToTray
+    MinimizedToTray
+    PreferencesSaveResult(bool)
     ExpandedTrayFocusChanged(bool)
     ShowStatusOverlay
     ShowControlsOverlay
@@ -64,7 +57,13 @@ pub enum Msg {
 
 @derive(Copy)
 pub struct AppState {
-    selected: Tool = .Home
+    tray_available: bool = false
+    close_to_tray: bool = true
+    minimize_to_tray: bool = true
+    preferences_saved: bool = true
+    /// Bumped on every request to bring the application window forward.
+    app_focus_requests: u64 = 0u64
+    latest_build: Option<u64> = .None
     application_visible: bool = true
     expanded_tray_visible: bool = false
     expanded_tray_focused: bool = false
@@ -78,6 +77,33 @@ pub struct AppState {
     update_action: UpdateAction = .None
 }
 
+fn overlay_click_through(state: AppState) -> bool {
+    window_presets.overlay_ignores_mouse(state.overlay_purpose, state.overlay_input_preference)
+}
+
+fn preferences(state: AppState) -> settings.Preferences {
+    settings.Preferences {
+        close_to_tray: state.close_to_tray
+        minimize_to_tray: state.minimize_to_tray
+        panel_auto_close: state.expanded_tray_auto_close
+        overlay_input: state.overlay_input_preference
+    }
+}
+
+fn open_application(mut state: AppState) {
+    state.application_visible = true
+    state.expanded_tray_visible = false
+    state.app_focus_requests += 1u64
+}
+
+const PANEL_TITLE_SUFFIX: str = " Quick access"
+
+fn panel_title() -> str {
+    let title = flood_box.branding.PRODUCT_NAME.clone()
+    title.push(PANEL_TITLE_SUFFIX)
+    title
+}
+
 fn shell(state: AppState, mut sh: ui.app.Shell<WindowId, Msg>) {
     sh.window_with(
         .Application,
@@ -88,211 +114,147 @@ fn shell(state: AppState, mut sh: ui.app.Shell<WindowId, Msg>) {
 
     sh.window_with(
         .ExpandedTray,
-        flood_box.branding.PRODUCT_NAME,
+        panel_title(),
         window_presets.expanded_tray(state.expanded_tray_visible),
     )
     sh.on_change(|info| Msg.ExpandedTrayFocusChanged(info.focused))
+    sh.on_close(Msg.CloseExpandedTray)
 
+    let click_through = overlay_click_through(state)
     sh.window_with(
-        .Overlay,
+        .OverlayPassive,
         flood_box.branding.PRODUCT_NAME,
-        window_presets.overlay(
-            state.overlay_visible,
-            state.overlay_purpose,
-            state.overlay_input_preference,
-        ),
+        window_presets.overlay(state.overlay_visible && click_through, state.overlay_purpose, .ClickThrough),
     )
+    sh.on_close(Msg.CloseOverlay)
+    sh.window_with(
+        .OverlayInteractive,
+        flood_box.branding.PRODUCT_NAME,
+        window_presets.overlay(state.overlay_visible && !click_through, state.overlay_purpose, .Interactive),
+    )
+    sh.on_close(Msg.CloseOverlay)
     sh.on_quit(Msg.ExitRequested)
 }
 
-fn draw_application_header(mut v: ui.View<Msg>, styles: ui.presets.Styles) {
-    v.row("header", ui.Box { gap: 16.0 }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-        v.col("brand", ui.Box { gap: 4.0 }) { mut v =>
-            v.text("brand-title", flood_box.branding.PRODUCT_NAME, styles.title)
-            v.text("brand-subtitle", "Your toolbox for files and media", styles.muted)
+fn build_label(build: u64) -> str {
+    if build == 0u64 { "local build" } else { "build ${build}" }
+}
+
+fn installed_label() -> str {
+    "${flood_box.branding.VERSION} (${build_label(flood_box.branding.BUILD_NUMBER)})"
+}
+
+fn card_box(styles: ui.presets.Styles) -> ui.Box {
+    ui.Box { gap: ui.presets.SPACE_SM }.with_pad_all(ui.presets.SPACE_LG).with_style(styles.panel)
+}
+
+fn draw_switch_row(mut v: ui.View<Msg>, styles: ui.presets.Styles, key: str, title: str, detail: str, on: bool, move msg: Msg) {
+    v.row(key, ui.Box { gap: ui.presets.SPACE_LG }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
+        v.col("text", ui.Box { gap: ui.presets.SPACE_XS }) { mut v =>
+            v.text("title", title, styles.body)
+            v.text("detail", detail, styles.muted)
         }
-        v.row("header-actions", ui.Box { gap: 8.0 }.with_align(.Center)) { mut v =>
-            v.button_styled("quick-access", "Quick access", styles.secondary_button, Msg.OpenExpandedTray)
-            v.button_styled("show-status", "Show status overlay", styles.secondary_button, Msg.ShowStatusOverlay)
+        v.button_styled("switch", if on { "On" } else { "Off" }, if on { styles.primary_button } else { styles.secondary_button }, msg)
+    }
+}
+
+fn draw_background_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
+    v.col("background-setting", card_box(styles)) { mut v =>
+        v.text("background-title", "Background", styles.heading)
+        if state.tray_available {
+            draw_switch_row(mut v, styles, "close-to-tray", "Close to tray", "Keep running when the window is closed.", state.close_to_tray, Msg.ToggleCloseToTray)
+            draw_switch_row(mut v, styles, "minimize-to-tray", "Minimize to tray", "Hide from the taskbar when minimized.", state.minimize_to_tray, Msg.ToggleMinimizeToTray)
+        } else {
+            v.text("no-tray", "The system tray is not available on this platform yet. Closing the window quits the app.", styles.muted)
+        }
+        draw_switch_row(mut v, styles, "panel-auto-close", "Auto-hide quick access", "Close the panel when you click elsewhere.", state.expanded_tray_auto_close, Msg.ToggleExpandedTrayAutoClose)
+    }
+}
+
+fn draw_overlay_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
+    v.col("overlay-setting", card_box(styles)) { mut v =>
+        v.text("overlay-setting-title", "Overlay input", styles.heading)
+        v.text("overlay-setting-description", "Choose how overlays receive mouse input. Automatic uses the overlay's purpose.", styles.muted)
+        v.row("overlay-preferences", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+            v.button_styled(
+                "overlay-automatic",
+                "Automatic",
+                if state.overlay_input_preference is .Automatic { styles.selected_button } else { styles.secondary_button },
+                Msg.SetOverlayInputPreference(.Automatic),
+            )
+            v.button_styled(
+                "overlay-click-through",
+                "Click-through",
+                if state.overlay_input_preference is .ClickThrough { styles.selected_button } else { styles.secondary_button },
+                Msg.SetOverlayInputPreference(.ClickThrough),
+            )
+            v.button_styled(
+                "overlay-interactive",
+                "Interactive",
+                if state.overlay_input_preference is .Interactive { styles.selected_button } else { styles.secondary_button },
+                Msg.SetOverlayInputPreference(.Interactive),
+            )
+        }
+        v.row("overlay-previews", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+            v.button_styled("preview-status-overlay", "Preview status", styles.secondary_button, Msg.ShowStatusOverlay)
+            v.button_styled("preview-controls-overlay", "Preview controls", styles.secondary_button, Msg.ShowControlsOverlay)
+            if state.overlay_visible {
+                v.button_styled("hide-overlay", "Hide overlay", styles.secondary_button, Msg.CloseOverlay)
+            }
         }
     }
 }
 
-fn draw_navigation(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
-    v.col(
-        "navigation",
-        ui.Box { gap: 8.0 }
-            .with_w(.Fixed { pt: 224.0 })
-            .with_h(.Fill)
-            .with_pad_all(16.0)
-            .with_style(styles.panel),
-    ) { mut v =>
-        v.text("navigation-heading", "Workspace", styles.heading)
-        v.button_styled(
-            "nav-home",
-            "Overview",
-            if state.selected is .Home { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenHome,
+fn draw_update_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
+    v.col("release-stream-setting", card_box(styles)) { mut v =>
+        v.text("release-stream-title", "Update stream", styles.heading)
+        v.row("release-stream-options", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+            v.button_styled(
+                "release-stream-stable",
+                "Stable",
+                if state.release_stream is .Stable { styles.selected_button } else { styles.secondary_button },
+                Msg.SetReleaseStream(.Stable),
+            )
+            v.button_styled(
+                "release-stream-nightly",
+                "Nightly",
+                if state.release_stream is .Nightly { styles.selected_button } else { styles.secondary_button },
+                Msg.SetReleaseStream(.Nightly),
+            )
+        }
+        v.text(
+            "release-stream-description",
+            if state.release_stream is .Stable { "Follows stable releases." } else { "Follows frequent development builds, which may be unstable." },
+            styles.muted,
         )
-        v.button_styled(
-            "nav-transcription",
-            "Audio transcription",
-            if state.selected is .Transcription { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenTranscription,
+        v.text(
+            "release-stream-save-status",
+            if state.release_stream_saved { "Your update stream preference is saved on this device." } else { "Could not save your update stream preference. Check access to your user settings folder." },
+            if state.release_stream_saved { styles.muted } else { styles.warning },
         )
-        v.button_styled(
-            "nav-conversion",
-            "File conversion",
-            if state.selected is .Conversion { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenConversion,
-        )
-        v.button_styled(
-            "nav-compression",
-            "File compression",
-            if state.selected is .Compression { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenCompression,
-        )
-        v.button_styled(
-            "nav-settings",
-            "Settings",
-            if state.selected is .Settings { styles.selected_button } else { styles.secondary_button },
-            Msg.OpenSettings,
-        )
-        v.text("navigation-footnote", "More tools will appear here", styles.muted)
     }
-}
-
-fn draw_tool_content(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
-    v.scroll("tool-content", ui.Box { gap: 16.0 }.with_h(.Fill)) { mut v =>
-        match state.selected {
-            .Home => {
-                v.text("page-title", "Overview", styles.heading)
-                v.text("overview-intro", "Choose a tool to get started.", styles.body)
-                v.col("tool-list", ui.Box { gap: 12.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("tool-list-heading", "Tool availability", styles.heading)
-                    v.row("transcription-summary", ui.Box { gap: 12.0 }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-                        v.text("transcription-summary-title", "Audio transcription", styles.body)
-                        v.text("transcription-summary-status", "Coming soon", styles.muted)
-                    }
-                    v.row("conversion-summary", ui.Box { gap: 12.0 }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-                        v.text("conversion-summary-title", "File conversion", styles.body)
-                        v.text("conversion-summary-status", "Coming soon", styles.muted)
-                    }
-                    v.row("compression-summary", ui.Box { gap: 12.0 }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-                        v.text("compression-summary-title", "File compression", styles.body)
-                        v.text("compression-summary-status", "Coming soon", styles.muted)
-                    }
-                }
-            }
-            .Transcription => {
-                v.text("page-title", "Audio transcription", styles.heading)
-                v.text("tool-status", "Coming soon", styles.muted)
-                v.text("tool-description", "Local speech recognition for supported audio and video files.", styles.body)
-            }
-            .Conversion => {
-                v.text("page-title", "File conversion", styles.heading)
-                v.text("tool-status", "Coming soon", styles.muted)
-                v.text("tool-description", "Convert files between supported document, image, audio and video formats.", styles.body)
-            }
-            .Compression => {
-                v.text("page-title", "File compression", styles.heading)
-                v.text("tool-status", "Coming soon", styles.muted)
-                v.text("tool-description", "Create and extract common archive formats.", styles.body)
-            }
-            .Settings => {
-                v.text("page-title", "Settings", styles.heading)
-                v.text("window-settings-heading", "Window behavior", styles.body)
-                v.col("expanded-tray-setting", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("expanded-tray-setting-title", "Expanded tray", styles.heading)
-                    v.text("expanded-tray-setting-description", "Choose whether the quick panel closes when it loses focus.", styles.muted)
-                    v.button_styled(
-                        "expanded-tray-auto-close",
-                        if state.expanded_tray_auto_close { "Disable focus auto-close" } else { "Enable focus auto-close" },
-                        styles.secondary_button,
-                        Msg.ToggleExpandedTrayAutoClose,
-                    )
-                }
-                v.col("overlay-setting", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("overlay-setting-title", "Overlay input", styles.heading)
-                    v.text("overlay-setting-description", "Choose how overlays receive mouse input. Automatic uses the overlay's purpose.", styles.muted)
-                    v.row("overlay-preferences", ui.Box { gap: 8.0 }) { mut v =>
-                        v.button_styled(
-                            "overlay-automatic",
-                            "Automatic",
-                            if state.overlay_input_preference is .Automatic { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetOverlayInputPreference(.Automatic),
-                        )
-                        v.button_styled(
-                            "overlay-click-through",
-                            "Click-through",
-                            if state.overlay_input_preference is .ClickThrough { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetOverlayInputPreference(.ClickThrough),
-                        )
-                        v.button_styled(
-                            "overlay-interactive",
-                            "Interactive",
-                            if state.overlay_input_preference is .Interactive { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetOverlayInputPreference(.Interactive),
-                        )
-                    }
-                    v.row("overlay-previews", ui.Box { gap: 8.0 }) { mut v =>
-                        v.button_styled("preview-status-overlay", "Preview status", styles.secondary_button, Msg.ShowStatusOverlay)
-                        v.button_styled("preview-controls-overlay", "Preview controls", styles.secondary_button, Msg.ShowControlsOverlay)
-                    }
-                }
-                v.col("release-stream-setting", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("release-stream-title", "Update stream", styles.heading)
-                    v.text("installed-build-label", "Installed app", styles.muted)
-                    v.text("installed-build-value", flood_box.branding.PRODUCT_NAME, styles.body)
-                    v.row("release-stream-options", ui.Box { gap: 8.0 }) { mut v =>
-                        v.button_styled(
-                            "release-stream-stable",
-                            "Stable",
-                            if state.release_stream is .Stable { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetReleaseStream(.Stable),
-                        )
-                        v.button_styled(
-                            "release-stream-nightly",
-                            "Nightly",
-                            if state.release_stream is .Nightly { styles.selected_button } else { styles.secondary_button },
-                            Msg.SetReleaseStream(.Nightly),
-                        )
-                    }
-                    v.text(
-                        "release-stream-description",
-                        if state.release_stream is .Stable { "Follows stable releases." } else { "Follows frequent development builds, which may be unstable." },
-                        styles.muted,
-                    )
-                    v.text(
-                        "release-stream-save-status",
-                        if state.release_stream_saved { "Your update stream preference is saved on this device." } else { "Could not save your update stream preference. Check access to your user settings folder." },
-                        if state.release_stream_saved { styles.muted } else { styles.danger_button },
-                    )
-                    v.text("release-stream-update-note", "Changing the stream selects where updates come from. The installed app changes only after an update is installed.", styles.muted)
-                }
-                v.col("app-updates-setting", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-                    v.text("app-updates-title", "App updates", styles.heading)
-                    v.text("app-updates-version", "Installed version: ${flood_box.branding.VERSION}", styles.body)
-                    v.text(
-                        "app-updates-status",
-                        match state.update_ui_state {
-                            .NotChecked => "Updates have not been checked yet."
-                            .Checking => "Checking the selected update stream..."
-                            .Current => "Flood Box is up to date."
-                            .Available => "An update is available for the selected stream."
-                            .Installing => "Preparing the update. Flood Box will restart."
-                            .Error => "The update check or installation failed. Try again."
-                        },
-                        styles.muted,
-                    )
-                    v.row("app-update-actions", ui.Box { gap: 8.0 }) { mut v =>
-                        v.button_styled("check-for-updates", "Check for updates", styles.secondary_button, Msg.CheckUpdates)
-                        if state.update_ui_state is .Available {
-                            v.button_styled("install-update", "Install update", styles.primary_button, Msg.InstallUpdate)
-                        }
-                    }
-                }
-                v.text("settings-session-note", "These settings currently apply for this session.", styles.muted)
+    v.col("app-updates-setting", card_box(styles)) { mut v =>
+        v.text("app-updates-title", "App updates", styles.heading)
+        v.text("app-updates-version", "Installed: ${flood_box.branding.PRODUCT_NAME} ${installed_label()}", styles.body)
+        if state.latest_build is .Some(build) {
+            v.text("app-updates-latest", "Latest published: ${build_label(build)}", styles.body)
+        }
+        v.text(
+            "app-updates-status",
+            match state.update_ui_state {
+                .NotChecked => "Updates have not been checked yet."
+                .Checking => "Checking the selected update stream..."
+                .Current => "Flood Box is up to date."
+                .Available => "An update is available for the selected stream."
+                .Installing => "Preparing the update. Flood Box will restart."
+                .Error => "The update check or installation failed. Try again."
+            },
+            styles.muted,
+        )
+        v.row("app-update-actions", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+            v.button_styled("check-for-updates", "Check for updates", styles.secondary_button, Msg.CheckUpdates)
+            if state.update_ui_state is .Available {
+                v.button_styled("install-update", "Install update", styles.primary_button, Msg.InstallUpdate)
             }
         }
     }
@@ -302,15 +264,26 @@ fn draw_application(state: AppState, mut v: ui.View<Msg>) {
     let styles = ui.presets.make_styles(mut v)
     v.col(
         "application-root",
-        ui.Box { gap: 24.0 }
-            .with_pad_all(24.0)
+        ui.Box { gap: ui.presets.SPACE_LG }
+            .with_pad_all(ui.presets.SPACE_XL)
             .with_h(.Fill)
             .with_style(styles.page),
     ) { mut v =>
-        draw_application_header(mut v, styles)
-        v.row("application-workspace", ui.Box { gap: 24.0 }.with_h(.Fill)) { mut v =>
-            draw_navigation(state, mut v, styles)
-            draw_tool_content(state, mut v, styles)
+        v.row("header", ui.Box {}.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
+            v.text("page-title", "Settings", styles.title)
+            if !state.tray_available {
+                v.button_styled("quick-access", "Quick access", styles.secondary_button, Msg.OpenExpandedTray)
+            }
+        }
+        v.scroll("content", ui.Box { gap: ui.presets.SPACE_LG }.with_h(.Fill)) { mut v =>
+            v.col("settings", ui.Box { gap: ui.presets.SPACE_LG }.with_w(.Fixed { pt: ui.presets.CONTENT_WIDTH })) { mut v =>
+                draw_background_settings(state, mut v, styles)
+                draw_overlay_settings(state, mut v, styles)
+                draw_update_settings(state, mut v, styles)
+                if !state.preferences_saved {
+                    v.text("save-error", "Could not save your settings. Check access to your user settings folder.", styles.warning)
+                }
+            }
         }
     }
 }
@@ -319,27 +292,32 @@ fn draw_expanded_tray(mut v: ui.View<Msg>) {
     let styles = ui.presets.make_styles(mut v)
     v.col(
         "expanded-tray-root",
-        ui.Box { gap: 16.0 }
-            .with_pad_all(20.0)
+        ui.Box { gap: ui.presets.SPACE_MD }
+            .with_pad_all(ui.presets.SPACE_MD)
             .with_h(.Fill)
             .with_style(styles.page),
     ) { mut v =>
-        v.text("expanded-tray-title", flood_box.branding.PRODUCT_NAME, styles.title)
-        v.col("activity-panel", ui.Box { gap: 8.0 }.with_pad_all(16.0).with_style(styles.panel)) { mut v =>
-            v.text("activity-heading", "Activity", styles.heading)
-            v.text("activity-status", "No active tasks", styles.body)
-            v.text("activity-details", "Running in the background.", styles.muted)
+        v.row("panel-header", ui.Box { gap: ui.presets.SPACE_SM }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
+            v.text("panel-title", flood_box.branding.PRODUCT_NAME, styles.heading)
+            v.row("panel-actions", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
+                v.button_styled("expanded-open-settings", "Settings", styles.secondary_button, Msg.OpenSettings)
+                v.button_styled("expanded-exit", "Quit", styles.secondary_button, Msg.TrayAction(.ExitApplication))
+            }
         }
-        v.button_styled("expanded-open-app", "Open application", styles.primary_button, Msg.OpenApplication)
-        v.button_styled("expanded-open-settings", "Open settings", styles.secondary_button, Msg.OpenSettings)
-        v.button_styled("expanded-close", "Close panel", styles.secondary_button, Msg.CloseExpandedTray)
-        v.button_styled("expanded-exit", "Exit Flood Box", styles.danger_button, Msg.TrayAction(.ExitApplication))
+        v.col("activity-panel", card_box(styles).with_h(.Fill)) { mut v =>
+            v.text("activity-heading", "Activity", styles.muted)
+            v.text("activity-status", "No active tasks", styles.body)
+        }
+        v.row("panel-footer", ui.Box { gap: ui.presets.SPACE_SM }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
+            v.text("panel-version", installed_label(), styles.muted)
+            v.button_styled("expanded-open-app", "Open app", styles.secondary_button, Msg.OpenApplication)
+        }
     }
 }
 
 fn draw_overlay(state: AppState, mut v: ui.View<Msg>) {
     let styles = ui.presets.make_styles(mut v)
-    let click_through = window_presets.overlay_ignores_mouse(state.overlay_purpose, state.overlay_input_preference)
+    let click_through = overlay_click_through(state)
     v.col(
         "overlay-root",
         ui.Box { gap: 12.0 }
@@ -378,18 +356,15 @@ fn draw(id: WindowId, state: AppState, mut v: ui.View<Msg>) {
     match id {
         .Application => draw_application(state, mut v)
         .ExpandedTray => draw_expanded_tray(mut v)
-        .Overlay => draw_overlay(state, mut v)
+        .OverlayPassive => draw_overlay(state, mut v)
+        .OverlayInteractive => draw_overlay(state, mut v)
     }
 }
 
 fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
-        .OpenHome => { state.selected = .Home; state.application_visible = true }
-        .OpenTranscription => { state.selected = .Transcription; state.application_visible = true }
-        .OpenConversion => { state.selected = .Conversion; state.application_visible = true }
-        .OpenCompression => { state.selected = .Compression; state.application_visible = true }
-        .OpenSettings => { state.selected = .Settings; state.application_visible = true }
-        .OpenApplication => state.application_visible = true
+        .OpenSettings => open_application(mut state)
+        .OpenApplication => open_application(mut state)
         .OpenExpandedTray => {
             state.expanded_tray_visible = true
             state.expanded_tray_focused = false
@@ -399,6 +374,10 @@ fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             state.expanded_tray_focused = false
         }
         .ToggleExpandedTrayAutoClose => state.expanded_tray_auto_close = !state.expanded_tray_auto_close
+        .ToggleCloseToTray => state.close_to_tray = !state.close_to_tray
+        .ToggleMinimizeToTray => state.minimize_to_tray = !state.minimize_to_tray
+        .MinimizedToTray => state.application_visible = false
+        .PreferencesSaveResult(saved) => state.preferences_saved = saved
         .ExpandedTrayFocusChanged(focused) => {
             let lost_focus = state.expanded_tray_focused && !focused
             state.expanded_tray_focused = focused
@@ -417,6 +396,7 @@ fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .SetReleaseStream(stream) => {
             state.release_stream = stream
             state.release_stream_saved = false
+            state.latest_build = .None
             state.update_ui_state = .Checking
             cmds.after(std.time.Duration { ns: 50_000_000 }, Msg.RunUpdateCheck)
         }
@@ -428,10 +408,10 @@ fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .RunUpdateCheck => state.update_action = .Check
         .UpdateCheckCompleted(result) => {
             state.update_action = .None
-            state.update_ui_state = match result {
-                .Current => .Current
-                .Available => .Available
-                .Failed => .Error
+            match result {
+                .Current(build) => { state.update_ui_state = .Current; state.latest_build = .Some(build) }
+                .Available(build) => { state.update_ui_state = .Available; state.latest_build = .Some(build) }
+                .Failed => { state.update_ui_state = .Error; state.latest_build = .None }
             }
         }
         .InstallUpdate => {
@@ -448,27 +428,67 @@ fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 state.expanded_tray_visible = true
                 state.expanded_tray_focused = false
             }
-            .OpenApplication => state.application_visible = true
-            .OpenSettings => { state.selected = .Settings; state.application_visible = true }
+            .OpenApplication => open_application(mut state)
+            .OpenSettings => open_application(mut state)
             .ExitApplication => cmds.quit()
         }
-        .ApplicationCloseRequested => state.application_visible = false
+        .ApplicationCloseRequested => {
+            // Hiding without a tray icon would leave no way to restore the app.
+            if state.tray_available && state.close_to_tray { state.application_visible = false } else { cmds.quit() }
+        }
         .ExitRequested => cmds.quit()
     }
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, ui.WindowHost } {
+    provide { std.sys.Host, ui.WindowHost, tray.Native } {
+        let title = std.bytes.of_str(flood_box.branding.PRODUCT_NAME)
+        let panel = std.bytes.of_str(panel_title())
+        let tray_status = tray.Native.start(title.view_of(), panel.view_of())
+        // The running instance was told to show its window.
+        if tray_status == tray.START_ALREADY_RUNNING { return 0u8 }
+        defer tray.Native.stop()
         let runner = ui.app.Runner.open<WindowId, Msg>()
         defer runner.close()
         runner.set_quit_policy(.Explicit)
+        // Bounds how long a tray event can wait to be picked up.
+        runner.set_idle_wait_ms(100u64)
+        let prefs = settings.load()
         let state = AppState {
+            tray_available: tray_status == tray.START_OK
+            close_to_tray: prefs.close_to_tray
+            minimize_to_tray: prefs.minimize_to_tray
+            expanded_tray_auto_close: prefs.panel_auto_close
+            overlay_input_preference: prefs.overlay_input
             release_stream: release_stream.load(release_stream.installed_default())
             update_ui_state: .Checking
             update_action: .Check
             ..AppState {}
         }
+        let saved_prefs = preferences(state)
+        let focus_requests = state.app_focus_requests
+        let panel_visible = false
         while runner.next(mut state, shell, draw, update) {
+            if state.app_focus_requests != focus_requests {
+                focus_requests = state.app_focus_requests
+                tray.Native.focus_app()
+            }
+            if state.expanded_tray_visible && !panel_visible { tray.Native.focus_panel() }
+            panel_visible = state.expanded_tray_visible
+
+            let event = tray.Native.poll(if state.minimize_to_tray { 1u32 } else { 0u32 })
+            if tray_message(event) is .Some(msg) {
+                runner.send(mut state, .Application, msg, update)
+                runner.invalidate_all()
+                runner.wake_now()
+            }
+
+            if preferences(state) != saved_prefs {
+                saved_prefs = preferences(state)
+                let saved = settings.save(saved_prefs)
+                runner.send(mut state, .Application, Msg.PreferencesSaveResult(saved), update)
+                runner.invalidate_all()
+            }
             if !state.release_stream_saved {
                 let saved = release_stream.save(state.release_stream)
                 let cmds = ui.Cmds.new<Msg>()
@@ -492,16 +512,60 @@ pub fn main() -> u8 {
     }
 }
 
-test "tool selection starts at home" {
-    assert AppState {}.selected == .Home
+fn tray_message(event: u32) -> Option<Msg> {
+    if event == tray.EVENT_OPEN_APP { .Some(Msg.OpenApplication) }
+    else if event == tray.EVENT_OPEN_SETTINGS { .Some(Msg.OpenSettings) }
+    else if event == tray.EVENT_OPEN_PANEL { .Some(Msg.OpenExpandedTray) }
+    else if event == tray.EVENT_CLOSE_PANEL { .Some(Msg.CloseExpandedTray) }
+    else if event == tray.EVENT_EXIT { .Some(Msg.TrayAction(.ExitApplication)) }
+    else if event == tray.EVENT_MINIMIZED { .Some(Msg.MinimizedToTray) }
+    else { .None }
 }
 
-test "closing the application window hides it without quitting" {
+test "closing quits when there is no tray icon" {
     let s = AppState {}
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.ApplicationCloseRequested, mut cmds)
+    assert !cmds.is_empty()
+}
+
+test "closing hides to the tray by default" {
+    let s = AppState { tray_available: true, ..AppState {} }
     let cmds = ui.Cmds.new<Msg>()
     update(mut s, Msg.ApplicationCloseRequested, mut cmds)
     assert !s.application_visible
     assert cmds.is_empty()
+}
+
+test "closing quits when close to tray is off" {
+    let s = AppState { tray_available: true, close_to_tray: false, ..AppState {} }
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.ApplicationCloseRequested, mut cmds)
+    assert !cmds.is_empty()
+}
+
+test "opening from the tray shows the window and dismisses the panel" {
+    let s = AppState { application_visible: false, expanded_tray_visible: true, ..AppState {} }
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.OpenApplication, mut cmds)
+    assert s.application_visible
+    assert !s.expanded_tray_visible
+    assert s.app_focus_requests == 1u64
+}
+
+test "tray events map to messages" {
+    assert tray_message(tray.EVENT_MINIMIZED) == .Some(Msg.MinimizedToTray)
+    assert tray_message(0u32) is .None
+}
+
+test "interactive preference moves a status overlay to the interactive window" {
+    let s = AppState { overlay_visible: true, ..AppState {} }
+    assert overlay_click_through(s)
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.SetOverlayInputPreference(.Interactive), mut cmds)
+    assert !overlay_click_through(s)
+    update(mut s, Msg.CloseOverlay, mut cmds)
+    assert !s.overlay_visible
 }
 
 test "expanded tray closes on focus loss by default" {
@@ -577,9 +641,22 @@ test "starting an update check exposes checking state" {
 test "completed update check exposes update availability" {
     let s = AppState { update_ui_state: .Checking, update_action: .Check, ..AppState {} }
     let cmds = ui.Cmds.new<Msg>()
-    update(mut s, Msg.UpdateCheckCompleted(.Available), mut cmds)
+    update(mut s, Msg.UpdateCheckCompleted(.Available(16u64)), mut cmds)
     assert s.update_ui_state is .Available
+    assert s.latest_build == .Some(16u64)
     assert s.update_action is .None
+}
+
+test "switching streams clears the previous stream's latest build" {
+    let s = AppState { release_stream: .Nightly, latest_build: .Some(15u64), ..AppState {} }
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.SetReleaseStream(.Stable), mut cmds)
+    assert s.latest_build is .None
+}
+
+test "build number zero is labelled as a local build" {
+    assert build_label(0u64) == "local build"
+    assert build_label(15u64) == "build 15"
 }
 
 test "selecting the current release stream retries saving it" {

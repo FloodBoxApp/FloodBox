@@ -2,8 +2,10 @@ namespace flood_box.updater
 
 @derive(Copy, Eq)
 pub enum Result {
-    Current
-    Available
+    /// Carries the latest published build number of the checked stream.
+    Current(u64)
+    /// Carries the latest published build number of the checked stream.
+    Available(u64)
     Failed
 }
 
@@ -245,7 +247,7 @@ pub fn check(stream: flood_box.release_stream.Stream) -> Result needs { std.sys.
         let manifest_text = std.sys.Fs.read_text(path)?
         let manifest = std.json.decode<ReleaseManifest>(manifest_text)?
         if !valid_manifest(manifest, stream) || !valid_version(flood_box.branding.VERSION) { return .Failed }
-        if !has_update(manifest.version, manifest.build, flood_box.branding.VERSION, flood_box.branding.BUILD_NUMBER, manifest.channel, flood_box.branding.RELEASE_CHANNEL) { return .Current }
+        if !has_update(manifest.version, manifest.build, flood_box.branding.VERSION, flood_box.branding.BUILD_NUMBER, manifest.channel, flood_box.branding.RELEASE_CHANNEL) { return .Current(manifest.build) }
 
         let selected: Option<ReleaseArtifact> = .None
         for artifact in manifest.artifacts {
@@ -270,7 +272,7 @@ pub fn check(stream: flood_box.release_stream.Stream) -> Result needs { std.sys.
         let updates_dir = std.path.join(config_dir, "updates")
         std.sys.Fs.make_dir_all(updates_dir)?
         std.sys.write_text(std.path.join(updates_dir, "selection.json"), std.json.encode(selection))?
-        .Available
+        .Available(manifest.build)
     } catch {
         std.sys.IoError { .. } => .Failed
         std.Malformed { .. } => .Failed
@@ -331,9 +333,9 @@ pub fn install(stream: flood_box.release_stream.Stream) -> bool needs { std.sys.
 }
 
 test "updater result distinguishes current, available and failure" {
-    assert Result.Current != Result.Available
-    assert Result.Available != Result.Failed
-    assert Result.Failed != Result.Current
+    assert Result.Current(1u64) != Result.Available(1u64)
+    assert Result.Available(1u64) != Result.Failed
+    assert Result.Failed != Result.Current(1u64)
 }
 
 test "updater compares semantic versions and pre-release letters" {
@@ -350,6 +352,16 @@ test "updater offers a stream switch even when target prerelease sorts lower" {
     assert has_update("0.1.0", 20u64, "0.1.0-a", 5u64, "stable", "nightly")
     assert !has_update("0.1.0-a", 5u64, "0.1.0-a", 5u64, "nightly", "nightly")
     assert !has_update("0.1.0-a", 4u64, "0.1.0-a", 5u64, "nightly", "nightly")
+}
+
+test "updater compares builds of the same version on one channel" {
+    assert !has_update("0.1.0-a", 15u64, "0.1.0-a", 15u64, "nightly", "nightly")
+    assert !has_update("0.1.0-a", 14u64, "0.1.0-a", 15u64, "nightly", "nightly")
+    assert has_update("0.1.0-a", 16u64, "0.1.0-a", 15u64, "nightly", "nightly")
+}
+
+test "updater offers published builds to a local build numbered zero" {
+    assert has_update("0.1.0-a", 1u64, "0.1.0-a", 0u64, "nightly", "nightly")
 }
 
 test "updater accepts only a SHA-256 digest" {
