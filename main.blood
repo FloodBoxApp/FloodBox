@@ -4,16 +4,9 @@ namespace flood_box
 pub enum WindowId {
     Application
     ExpandedTray
-    Overlay
-}
-
-@derive(Copy, Eq)
-pub enum Tool {
-    Home
-    Transcription
-    Conversion
-    Compression
-    Settings
+    /// Click-through is fixed when a native window opens, so each mode has its own window.
+    OverlayPassive
+    OverlayInteractive
 }
 
 @derive(Copy, Eq)
@@ -42,10 +35,6 @@ enum UpdateAction {
 
 @derive(Copy, Eq)
 pub enum Msg {
-    OpenHome
-    OpenTranscription
-    OpenConversion
-    OpenCompression
     OpenSettings
     SelectSettingsPage(SettingsPage)
     OpenApplication
@@ -72,7 +61,6 @@ pub enum Msg {
 
 @derive(Copy)
 pub struct AppState {
-    selected: Tool = .Home
     settings_page: SettingsPage = .General
     latest_build: Option<u64> = .None
     application_visible: bool = true
@@ -86,6 +74,10 @@ pub struct AppState {
     release_stream_saved: bool = true
     update_ui_state: UpdateUiState = .NotChecked
     update_action: UpdateAction = .None
+}
+
+fn overlay_click_through(state: AppState) -> bool {
+    window_presets.overlay_ignores_mouse(state.overlay_purpose, state.overlay_input_preference)
 }
 
 fn shell(state: AppState, mut sh: ui.app.Shell<WindowId, Msg>) {
@@ -103,14 +95,16 @@ fn shell(state: AppState, mut sh: ui.app.Shell<WindowId, Msg>) {
     )
     sh.on_change(|info| Msg.ExpandedTrayFocusChanged(info.focused))
 
+    let click_through = overlay_click_through(state)
     sh.window_with(
-        .Overlay,
+        .OverlayPassive,
         flood_box.branding.PRODUCT_NAME,
-        window_presets.overlay(
-            state.overlay_visible,
-            state.overlay_purpose,
-            state.overlay_input_preference,
-        ),
+        window_presets.overlay(state.overlay_visible && click_through, state.overlay_purpose, .ClickThrough),
+    )
+    sh.window_with(
+        .OverlayInteractive,
+        flood_box.branding.PRODUCT_NAME,
+        window_presets.overlay(state.overlay_visible && !click_through, state.overlay_purpose, .Interactive),
     )
     sh.on_quit(Msg.ExitRequested)
 }
@@ -123,12 +117,12 @@ fn installed_label() -> str {
     "${flood_box.branding.VERSION} (${build_label(flood_box.branding.BUILD_NUMBER)})"
 }
 
-fn nav_button(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles, key: str, label: str, tool: Tool, move msg: Msg) {
+fn nav_button(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles, key: str, label: str, page: SettingsPage) {
     v.button_styled(
         key,
         label,
-        if state.selected == tool { styles.selected_button } else { styles.secondary_button },
-        msg,
+        if state.settings_page == page { styles.selected_button } else { styles.secondary_button },
+        Msg.SelectSettingsPage(page),
     )
 }
 
@@ -142,13 +136,10 @@ fn draw_navigation(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styl
             .with_style(styles.panel),
     ) { mut v =>
         v.text("brand-title", flood_box.branding.PRODUCT_NAME, styles.heading)
-        nav_button(state, mut v, styles, "nav-home", "Overview", .Home, Msg.OpenHome)
-        v.text("navigation-tools", "Tools", styles.muted)
-        nav_button(state, mut v, styles, "nav-transcription", "Audio transcription", .Transcription, Msg.OpenTranscription)
-        nav_button(state, mut v, styles, "nav-conversion", "File conversion", .Conversion, Msg.OpenConversion)
-        nav_button(state, mut v, styles, "nav-compression", "File compression", .Compression, Msg.OpenCompression)
-        v.text("navigation-app", "Application", styles.muted)
-        nav_button(state, mut v, styles, "nav-settings", "Settings", .Settings, Msg.OpenSettings)
+        v.text("navigation-settings", "Settings", styles.muted)
+        nav_button(state, mut v, styles, "nav-general", "General", .General)
+        nav_button(state, mut v, styles, "nav-overlay", "Overlay", .Overlay)
+        nav_button(state, mut v, styles, "nav-updates", "Updates", .Updates)
         v.button_styled("quick-access", "Quick access", styles.secondary_button, Msg.OpenExpandedTray)
         v.text("navigation-version", installed_label(), styles.muted)
     }
@@ -164,29 +155,6 @@ fn draw_page_header(mut v: ui.View<Msg>, styles: ui.presets.Styles, title: str, 
 fn card_box(styles: ui.presets.Styles) -> ui.Box {
     ui.Box { gap: ui.presets.SPACE_SM }.with_pad_all(ui.presets.SPACE_LG).with_style(styles.panel)
 }
-
-fn draw_tool_card(mut v: ui.View<Msg>, styles: ui.presets.Styles, key: str, title: str, detail: str, move msg: Msg) {
-    v.col(key, card_box(styles)) { mut v =>
-        v.row("card-header", ui.Box { gap: ui.presets.SPACE_MD }.with_align(.Center).with_justify(.SpaceBetween)) { mut v =>
-            v.text("card-title", title, styles.heading)
-            v.text("card-badge", "Coming soon", styles.badge)
-        }
-        v.text("card-detail", detail, styles.muted)
-        v.button_styled("card-open", "View", styles.secondary_button, msg)
-    }
-}
-
-fn draw_planned_tool(mut v: ui.View<Msg>, styles: ui.presets.Styles, title: str, detail: str) {
-    draw_page_header(mut v, styles, title, detail)
-    v.col("planned-tool", card_box(styles)) { mut v =>
-        v.text("planned-title", "Not available yet", styles.heading)
-        v.text("planned-detail", "This tool is planned. It does not process any files yet.", styles.muted)
-    }
-}
-
-const TRANSCRIPTION_DETAIL: str = "Local speech recognition for audio and video files."
-const CONVERSION_DETAIL: str = "Convert documents, images, audio and video."
-const COMPRESSION_DETAIL: str = "Create and extract common archive formats."
 
 fn draw_general_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
     v.col("expanded-tray-setting", card_box(styles)) { mut v =>
@@ -233,6 +201,9 @@ fn draw_overlay_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.preset
         v.row("overlay-previews", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
             v.button_styled("preview-status-overlay", "Preview status", styles.secondary_button, Msg.ShowStatusOverlay)
             v.button_styled("preview-controls-overlay", "Preview controls", styles.secondary_button, Msg.ShowControlsOverlay)
+            if state.overlay_visible {
+                v.button_styled("hide-overlay", "Hide overlay", styles.secondary_button, Msg.CloseOverlay)
+            }
         }
     }
     v.text("settings-session-note", "This setting applies for this session only.", styles.muted)
@@ -293,39 +264,20 @@ fn draw_update_settings(state: AppState, mut v: ui.View<Msg>, styles: ui.presets
     }
 }
 
-fn draw_settings_tab(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles, key: str, label: str, page: SettingsPage) {
-    v.button_styled(
-        key,
-        label,
-        if state.settings_page == page { styles.selected_button } else { styles.secondary_button },
-        Msg.SelectSettingsPage(page),
-    )
-}
-
-fn draw_tool_content(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
-    v.scroll("tool-content", ui.Box { gap: ui.presets.SPACE_LG }.with_h(.Fill)) { mut v =>
-        match state.selected {
-            .Home => {
-                draw_page_header(mut v, styles, "Overview", "Your toolbox for files and media")
-                draw_tool_card(mut v, styles, "transcription-card", "Audio transcription", TRANSCRIPTION_DETAIL, Msg.OpenTranscription)
-                draw_tool_card(mut v, styles, "conversion-card", "File conversion", CONVERSION_DETAIL, Msg.OpenConversion)
-                draw_tool_card(mut v, styles, "compression-card", "File compression", COMPRESSION_DETAIL, Msg.OpenCompression)
+fn draw_content(state: AppState, mut v: ui.View<Msg>, styles: ui.presets.Styles) {
+    v.scroll("content", ui.Box { gap: ui.presets.SPACE_LG }.with_h(.Fill)) { mut v =>
+        match state.settings_page {
+            .General => {
+                draw_page_header(mut v, styles, "General", "Window behavior")
+                draw_general_settings(state, mut v, styles)
             }
-            .Transcription => draw_planned_tool(mut v, styles, "Audio transcription", TRANSCRIPTION_DETAIL)
-            .Conversion => draw_planned_tool(mut v, styles, "File conversion", CONVERSION_DETAIL)
-            .Compression => draw_planned_tool(mut v, styles, "File compression", COMPRESSION_DETAIL)
-            .Settings => {
-                draw_page_header(mut v, styles, "Settings", "Window behavior, overlays and updates")
-                v.row("settings-tabs", ui.Box { gap: ui.presets.SPACE_SM }) { mut v =>
-                    draw_settings_tab(state, mut v, styles, "settings-general", "General", .General)
-                    draw_settings_tab(state, mut v, styles, "settings-overlay", "Overlay", .Overlay)
-                    draw_settings_tab(state, mut v, styles, "settings-updates", "Updates", .Updates)
-                }
-                match state.settings_page {
-                    .General => draw_general_settings(state, mut v, styles)
-                    .Overlay => draw_overlay_settings(state, mut v, styles)
-                    .Updates => draw_update_settings(state, mut v, styles)
-                }
+            .Overlay => {
+                draw_page_header(mut v, styles, "Overlay", "On-screen status and controls")
+                draw_overlay_settings(state, mut v, styles)
+            }
+            .Updates => {
+                draw_page_header(mut v, styles, "Updates", "Versions and update stream")
+                draw_update_settings(state, mut v, styles)
             }
         }
     }
@@ -341,7 +293,7 @@ fn draw_application(state: AppState, mut v: ui.View<Msg>) {
             .with_style(styles.page),
     ) { mut v =>
         draw_navigation(state, mut v, styles)
-        draw_tool_content(state, mut v, styles)
+        draw_content(state, mut v, styles)
     }
 }
 
@@ -369,7 +321,7 @@ fn draw_expanded_tray(mut v: ui.View<Msg>) {
 
 fn draw_overlay(state: AppState, mut v: ui.View<Msg>) {
     let styles = ui.presets.make_styles(mut v)
-    let click_through = window_presets.overlay_ignores_mouse(state.overlay_purpose, state.overlay_input_preference)
+    let click_through = overlay_click_through(state)
     v.col(
         "overlay-root",
         ui.Box { gap: 12.0 }
@@ -408,17 +360,14 @@ fn draw(id: WindowId, state: AppState, mut v: ui.View<Msg>) {
     match id {
         .Application => draw_application(state, mut v)
         .ExpandedTray => draw_expanded_tray(mut v)
-        .Overlay => draw_overlay(state, mut v)
+        .OverlayPassive => draw_overlay(state, mut v)
+        .OverlayInteractive => draw_overlay(state, mut v)
     }
 }
 
 fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
-        .OpenHome => { state.selected = .Home; state.application_visible = true }
-        .OpenTranscription => { state.selected = .Transcription; state.application_visible = true }
-        .OpenConversion => { state.selected = .Conversion; state.application_visible = true }
-        .OpenCompression => { state.selected = .Compression; state.application_visible = true }
-        .OpenSettings => { state.selected = .Settings; state.application_visible = true }
+        .OpenSettings => { state.settings_page = .General; state.application_visible = true }
         .SelectSettingsPage(page) => state.settings_page = page
         .OpenApplication => state.application_visible = true
         .OpenExpandedTray => {
@@ -481,10 +430,11 @@ fn update(mut state: AppState, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 state.expanded_tray_focused = false
             }
             .OpenApplication => state.application_visible = true
-            .OpenSettings => { state.selected = .Settings; state.application_visible = true }
+            .OpenSettings => { state.settings_page = .General; state.application_visible = true }
             .ExitApplication => cmds.quit()
         }
-        .ApplicationCloseRequested => state.application_visible = false
+        // No tray icon exists yet, so a hidden app could not be restored.
+        .ApplicationCloseRequested => cmds.quit()
         .ExitRequested => cmds.quit()
     }
 }
@@ -524,16 +474,25 @@ pub fn main() -> u8 {
     }
 }
 
-test "tool selection starts at home" {
-    assert AppState {}.selected == .Home
+test "the application starts on the general page" {
+    assert AppState {}.settings_page is .General
 }
 
-test "closing the application window hides it without quitting" {
+test "closing the application window quits while there is no tray icon" {
     let s = AppState {}
     let cmds = ui.Cmds.new<Msg>()
     update(mut s, Msg.ApplicationCloseRequested, mut cmds)
-    assert !s.application_visible
-    assert cmds.is_empty()
+    assert !cmds.is_empty()
+}
+
+test "interactive preference moves a status overlay to the interactive window" {
+    let s = AppState { overlay_visible: true, ..AppState {} }
+    assert overlay_click_through(s)
+    let cmds = ui.Cmds.new<Msg>()
+    update(mut s, Msg.SetOverlayInputPreference(.Interactive), mut cmds)
+    assert !overlay_click_through(s)
+    update(mut s, Msg.CloseOverlay, mut cmds)
+    assert !s.overlay_visible
 }
 
 test "expanded tray closes on focus loss by default" {
@@ -615,12 +574,11 @@ test "completed update check exposes update availability" {
     assert s.update_action is .None
 }
 
-test "settings pages switch without leaving settings" {
-    let s = AppState { selected: .Settings, ..AppState {} }
+test "settings pages switch" {
+    let s = AppState {}
     let cmds = ui.Cmds.new<Msg>()
     update(mut s, Msg.SelectSettingsPage(.Updates), mut cmds)
     assert s.settings_page is .Updates
-    assert s.selected is .Settings
 }
 
 test "switching streams clears the previous stream's latest build" {

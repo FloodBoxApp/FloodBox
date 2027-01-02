@@ -27,10 +27,9 @@ the command to exit Flood Box.
 - The four window types must be available on Windows, macOS and Linux. Their
   appearance and user-visible behavior should be consistent across platforms;
   native integration details may differ where operating systems require it.
-- Closing the Application window hides it instead of terminating Flood Box. The
-  shared runner uses explicit quit policy, so hiding every window does not itself
-  end the process. The tray adapter is still required to restore the app after
-  the main window has been hidden.
+- Closing the Application window quits Flood Box, because there is no tray icon
+  to restore it from yet. Once the tray adapter exists, closing will hide the
+  window instead.
 - Left-clicking the tray icon must open the Expanded tray. Right-clicking must
   open the native tray context menu. Choosing Exit from that menu must fully
   terminate the application and remove its tray icon. These tray interactions
@@ -96,8 +95,8 @@ palette.
 ## Application
 
 - Launching Flood Box opens its native Application window.
-- The Application includes the home view, a sidebar for tool navigation and a
-  Settings view with General, Overlay and Updates pages.
+- The Application contains the General, Overlay and Updates settings pages,
+  selected from a sidebar. Tools are not part of the app yet.
 - The sidebar and the Updates page show the installed version and build number.
   Builds not produced by the release workflow are labelled `local build`, and
   any published build counts as an update for them. After a successful check,
@@ -106,21 +105,10 @@ palette.
   status and quick actions.
 - The Overlay has its own native HUD window. The Settings view can preview a
   passive status overlay or an interactive controls overlay.
-- Selecting transcription, conversion or compression updates the current view
-  and clearly marks the tool as coming soon.
 - Common colors, typography, panels and button states are defined in
   `ui/presets.blood`. Window geometry and native surface behavior are defined in
   `window_presets.blood`.
 - Window and overlay settings currently reset when the application restarts.
-- The current starter exposes tool entry points only. It does not yet process
-  files, run transcription or create archives.
-- When implemented, each tool owns its inputs, progress, result, cancellation
-  and error states.
-- Long-running work must not block the window event loop.
-- Jobs must report progress and support cancellation when the underlying
-  operation allows it.
-- File operations never silently overwrite an existing destination.
-- Errors identify the affected file and the reason the operation failed.
 
 ## Transcription (planned)
 
