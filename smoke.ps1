@@ -55,7 +55,7 @@ $q = Start-Process ./flood-box.exe -PassThru
 Start-Sleep -Seconds 4
 "second exited=$($q.HasExited) first visible=$([W]::IsWindowVisible($app))"
 Shot '4-reopened'
-[W]::ShowWindow($app, 6) | Out-Null
+[W]::PostMessageW($app, 0x112, 0xF020, 0) | Out-Null
 Start-Sleep -Seconds 2
 "after minimize visible=$([W]::IsWindowVisible($app)) iconic=$([W]::IsIconic($app))"
 [W]::List($p.Id)
