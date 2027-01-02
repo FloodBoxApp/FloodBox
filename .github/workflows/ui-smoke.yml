@@ -3,7 +3,7 @@ on:
   push:
     branches: [ui-smoke]
 permissions:
-  contents: read
+  contents: write
 jobs:
   smoke:
     runs-on: windows-2025

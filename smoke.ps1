@@ -69,13 +69,7 @@ Shot '6-menu'
 "running=$(!$p.HasExited)"
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 
-$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
-$q = New-Object System.Drawing.Imaging.EncoderParameters 1
-$q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]70)
-foreach ($f in Get-ChildItem shots/*.png) {
-  $img = [System.Drawing.Image]::FromFile($f.FullName)
-  $ms = New-Object IO.MemoryStream
-  $img.Save($ms, $codec, $q); $img.Dispose()
-  "IMG $($f.BaseName) $([Convert]::ToBase64String($ms.ToArray()))"
-}
-"ERRLOG"; Get-Content err.txt -ErrorAction SilentlyContinue
+Copy-Item err.txt shots/err.txt -ErrorAction SilentlyContinue
+git config user.name ci; git config user.email ci@users.noreply.github.com
+git checkout -q --orphan ui-smoke-results; git rm -rfq --cached .
+git add -f shots; git commit -qm shots; git push -qf origin ui-smoke-results
