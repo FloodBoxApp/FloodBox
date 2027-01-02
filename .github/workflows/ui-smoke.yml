@@ -1,0 +1,27 @@
+name: UI smoke
+on:
+  push:
+    branches: [ui-smoke]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Blood
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-blood.ps1'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.ps1' -OutFile $installer
+          pwsh -NoProfile -File $installer -Version 0.0.26 -InstallRoot (Join-Path $HOME '.blood') -NoPathUpdate
+          Join-Path $HOME '.blood/bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - run: blood build -o flood-box
+      - name: Drive the app
+        shell: pwsh
+        run: ./smoke.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
